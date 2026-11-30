@@ -45,6 +45,15 @@ const style=d.createElement('style');style.textContent=
 d.head.appendChild(style);
 const $=id=>d.getElementById(id);
 const coll=collection(w.db,'solicitacoes_especialidades');
+const dbObject=values=>w.Object.assign(new w.Object(),values);
+const dbValue=value=>{
+ if(Array.isArray(value))return w.Array.from(value,dbValue);
+ if(value&&typeof value==='object'&&(Object.getPrototypeOf(value)===Object.prototype||Object.getPrototypeOf(value)===w.Object.prototype||Object.getPrototypeOf(value)===null)){
+  const out=new w.Object();for(const [k,v] of Object.entries(value))out[k]=dbValue(v);return out;
+ }
+ return value;
+};
+
 const PAGE=120;
 let rows=[],cursor=null,more=true,loading=false,selected=null,lastUpdated=0;
 const today=()=>{const z=new Date();return new Date(z.getTime()-z.getTimezoneOffset()*60000).toISOString().slice(0,10)};
@@ -140,7 +149,7 @@ try{
   const sec=current.data()?.setoresData?.find(x=>x.nome===selectedBed.setor);
   const bed=sec?.leitos?.find(x=>String(x.n)===selectedBed.leito);
   if(!sec||!bed||!eligible(sec,bed)||clean(bed.prontuario)!==selectedBed.atendimento||clean(bed.paciente)!==selectedBed.paciente)throw Error('O paciente ou leito mudou. Atualize a seleção.');
-  tx.set(entry,payload);
+  tx.set(entry,dbValue(payload));
  });
  $('hc-form').reset();$('hc-data').value=today();
  message('✓ Solicitação registrada! Protocolo: '+entry.id.slice(0,12).toUpperCase());
@@ -181,7 +190,7 @@ try{
   const history=Array.isArray(cur.historico)?cur.historico.slice():[];
   if(history.length>=200)throw Error('Limite de histórico atingido. Solicite revisão administrativa.');
   history.push({de:cur.status,para:to,por:actor,nota:note,em:new Date().toISOString()});
-  tx.update(ref,{status:to,historico:history,atualizadoEm:serverTimestamp(),ultimoResponsavel:actor,ultimaObservacao:note});
+  tx.update(ref,dbValue({status:to,historico:history,atualizadoEm:serverTimestamp(),ultimoResponsavel:actor,ultimaObservacao:note}));
  });
  $('hc-modal').hidden=true;selected=null;message('✓ Atualização confirmada no servidor.');await refresh(true);
 }catch(err){message('Falha no registro do desfecho: '+String(err.message||err),'hc-changefeedback')}
