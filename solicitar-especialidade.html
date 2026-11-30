@@ -52,7 +52,7 @@ footer{text-align:center;color:#75899a;margin:15px 0;font-size:11px;line-height:
 <label>Nome de quem solicita <span class="req">*</span><input id="solicitante" maxlength="120" minlength="3" required placeholder="Nome completo do solicitante"></label>
 </div>
 <label>Função do solicitante <input id="funcao" maxlength="80" placeholder="Ex.: Enfermeiro, médico, NIR (opcional)"></label>
-<label>Motivo da solicitação <span class="req">*</span><textarea id="motivo" minlength="8" maxlength="3000" required placeholder="Descreva objetivamente o motivo da avaliação. Evite dados pessoais desnecessários."></textarea></label>
+<fieldset style="border:0;padding:0;margin:12px 0"><legend style="font-size:13px;font-weight:700;color:#264b6a;margin-bottom:6px">Tipo de avaliação <span class="req">*</span></legend><div style="display:flex;gap:8px;flex-wrap:wrap"><label style="display:inline-flex;align-items:center;gap:6px;border:1px solid #b9cede;border-radius:7px;padding:9px 12px;cursor:pointer"><input style="display:inline-block;width:auto;margin:0;accent-color:#087c9d" type="radio" name="tipo-avaliacao" value="ECOTT" required>ECOTT</label><label style="display:inline-flex;align-items:center;gap:6px;border:1px solid #b9cede;border-radius:7px;padding:9px 12px;cursor:pointer"><input style="display:inline-block;width:auto;margin:0;accent-color:#087c9d" type="radio" name="tipo-avaliacao" value="Avaliação da cardiologia" required>Avaliação da cardiologia</label><label style="display:inline-flex;align-items:center;gap:6px;border:1px solid #b9cede;border-radius:7px;padding:9px 12px;cursor:pointer"><input style="display:inline-block;width:auto;margin:0;accent-color:#087c9d" type="radio" name="tipo-avaliacao" value="ECOTT + Avaliação da cardiologia" required>ECOTT + Avaliação da cardiologia</label></div></fieldset><label>Observações / motivo da solicitação <span class="req">*</span><textarea id="motivo" minlength="8" maxlength="3000" required placeholder="Descreva objetivamente o motivo da avaliação. Evite dados pessoais desnecessários."></textarea></label>
 <label class="hp" aria-hidden="true">Site de origem<input id="website" tabindex="-1" autocomplete="off"></label>
 <div class="actions"><button class="primary" type="submit" id="enviar">Enviar solicitação</button><button type="reset" class="secondary">Limpar campos</button><span class="tag">Campos com * obrigatórios</span></div>
 <div id="status" class="status" role="status" aria-live="polite"></div>
@@ -78,8 +78,12 @@ form.addEventListener("submit",async e=>{
  if(!form.reportValidity())return;
  const v=id=>document.getElementById(id).value.trim().replace(/\s+/g," ");
  if(!v("leito")||!v("setor")||(v("setor")==="Outro"&&!v("outro-setor"))){status.className="status error";status.textContent="Informe o leito e o setor.";return}
+const tipoAvaliacao=document.querySelector('input[name="tipo-avaliacao"]:checked')?.value;
+if(!["ECOTT","Avaliação da cardiologia","ECOTT + Avaliação da cardiologia"].includes(tipoAvaliacao)){status.textContent="Selecione o tipo de avaliação.";return;}
 const payload={especialidade:v("especialidade"),dataSolicitacao:v("dataSolicitacao"),paciente:v("paciente"),leito:v("leito"),setor:v("setor")==="Outro"?v("outro-setor"):v("setor"),solicitante:v("solicitante"),funcao:v("funcao"),motivo:v("motivo"),status:"Enviada",origem:"Formulário público SIGMA",criadoEm:serverTimestamp()};
  if(payload.motivo.length<8){status.textContent="Descreva melhor o motivo da solicitação.";return}
+  payload.motivo="[Tipo: "+tipoAvaliacao+"] "+payload.motivo;
+  if(payload.motivo.length>3000){status.textContent="Reduza o motivo para o limite permitido.";return;}
  button.disabled=true;button.textContent="Registrando...";
  status.className="status";status.textContent="Enviando a solicitação ao banco de dados...";
  try{
