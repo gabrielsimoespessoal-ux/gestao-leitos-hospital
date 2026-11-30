@@ -75,6 +75,38 @@
             hsjIniciarAposLogin();
         }, erro => hsjMostrarLoginFirebase('Falha na autenticação: ' + String(erro.code || 'erro')));
         window.firebaseModules = { doc, setDoc, getDoc, onSnapshot, runTransaction, collection, getDocs, query, orderBy, limit, startAfter, addDoc, updateDoc, serverTimestamp };
+        // Cardiologia: objetos e timestamps criados no mesmo contexto do SDK.
+        window.hsjCardioCreate = async function(json) {
+          if(!window.hsjAuthReady || !['Administrador','Operador'].includes(window.usuarioAtual?.perfil)) throw Error('Acesso não autorizado.');
+          const p=JSON.parse(json);
+          const ref=doc(collection(db,'solicitacoes_especialidades'));
+          await runTransaction(db,async tx=>{
+            const current=await tx.get(doc(db,'hospital','dados'));
+            const s=current.data()?.setoresData?.find(x=>x.nome===p.setor);
+            const l=s?.leitos?.find(x=>String(x.n)===p.leito);
+            const clean=x=>String(x||'').trim().replace(/\s+/g,' ');
+            if(!s||!l||s.virtual||l.virtual||l.status!=='ocupado'||clean(l.prontuario)!==p.atendimento||clean(l.paciente)!==p.paciente)throw Error('Paciente ou leito alterado. Atualize a seleção.');
+            tx.set(ref,{...p,criadoEm:serverTimestamp()});
+          });
+          return ref.id;
+        };
+        window.hsjCardioFinish = async function(json) {
+          if(!window.hsjAuthReady || !['Administrador','Operador'].includes(window.usuarioAtual?.perfil)) throw Error('Acesso não autorizado.');
+          const {id,to,actor,note}=JSON.parse(json);
+          await runTransaction(db,async tx=>{
+            const ref=doc(db,'solicitacoes_especialidades',id),snap=await tx.get(ref);
+            if(!snap.exists())throw Error('Solicitação não encontrada.');
+            const cur=snap.data();
+            const allowed=cur.status==='Enviada'&&['Em avaliação','Finalizada','Cancelada'].includes(to)||cur.status==='Em avaliação'&&['Finalizada','Cancelada'].includes(to);
+            if(cur.especialidade!=='Cardiologia'||!allowed)throw Error('Status alterado. Atualize e confira.');
+            if(actor.trim().length<3||(['Finalizada','Cancelada'].includes(to)&&note.trim().length<8))throw Error('Preencha responsável e desfecho.');
+            const history=Array.isArray(cur.historico)?cur.historico.slice():[];
+            if(history.length>=200)throw Error('Limite de histórico atingido.');
+            history.push({de:cur.status,para:to,por:actor,nota:note,em:new Date().toISOString()});
+            tx.update(ref,{status:to,historico:history,atualizadoEm:serverTimestamp(),ultimoResponsavel:actor,ultimaObservacao:note});
+          });
+        };
+
 
         // Arquivo imutável de históricos. O documento central guarda apenas os
         // registros recentes; movimentos antigos são recuperados para indicadores.
