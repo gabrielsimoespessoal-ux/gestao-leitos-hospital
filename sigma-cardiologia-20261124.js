@@ -22,7 +22,7 @@ tab.innerHTML='<div class="page-header"><div><h2>Solicitações de Cardiologia</
 '<form id="hc-form" autocomplete="off"><div class="hc-grid">'+
 '<label>Nome do paciente *<input id="hc-paciente" minlength="3" maxlength="140" required placeholder="Nome completo" autocomplete="off"></label>'+
 '<label>Leito / referência *<input id="hc-leito" maxlength="60" required placeholder="Ex.: Ala A · 103" autocomplete="off"></label>'+
-'<label>Setor <input id="hc-setor" maxlength="80" placeholder="Opcional" autocomplete="off"></label>'+
+'<div><label>Setor *<select id="hc-setor" required><option value="">Selecione o setor</option><option>UTI</option><option>IRMÃ LIBÂNIA</option><option>ALA A</option><option>SHR</option><option>MENTAL MASCULINA</option><option>URGÊNCIA PARTICULAR</option><option>Outro</option></select></label><label id="hc-outro-wrap" hidden style="display:none">Especifique o setor *<input id="hc-outro-setor" maxlength="80" placeholder="Digite o setor" disabled></label></div>'+
 '<label>Data da solicitação *<input id="hc-data" type="date" required></label>'+
 '<label>Quem está solicitando *<input id="hc-solicitante" minlength="3" maxlength="120" required placeholder="Nome completo do solicitante" autocomplete="off"></label>'+
 '<label>Função do solicitante <input id="hc-funcao" maxlength="80" placeholder="Opcional" autocomplete="off"></label>'+
@@ -49,6 +49,11 @@ const PAGE=120;
 let rows=[],cursor=null,more=true,loading=false,selected=null,lastUpdated=0;
 const today=()=>{const z=new Date();return new Date(z.getTime()-z.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 $('hc-data').value=today();
+const sectorGet=$;
+const sectorForm=sectorGet("hc-form");
+const syncSector=()=>{const other=sectorGet("hc-setor").value==="Outro",wrap=sectorGet("hc-outro-wrap"),input=sectorGet("hc-outro-setor");wrap.hidden=!other;wrap.style.display=other?"block":"none";input.disabled=!other;input.required=other;if(!other)input.value="";};
+sectorGet("hc-setor").addEventListener("change",syncSector);sectorForm.addEventListener("reset",()=>setTimeout(syncSector,0));syncSector();
+
 const message=(t,target='hc-feedback')=>{$(target).textContent=t};
 const isReadOnly=()=>!w.hsjAuthReady||w.usuarioAtual?.perfil==='Visitante';
 const hasDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -101,7 +106,8 @@ e.preventDefault();if(isReadOnly()){message('Não autorizado.');return}
 const v=id=>clean($(id).value);
 if(!$('hc-form').reportValidity())return;
 if(v('hc-motivo').length<8){message('Descreva o motivo com pelo menos oito caracteres.');return}
-const payload={especialidade:'Cardiologia',dataSolicitacao:v('hc-data'),paciente:v('hc-paciente'),leito:v('hc-leito'),setor:v('hc-setor'),solicitante:v('hc-solicitante'),funcao:v('hc-funcao'),motivo:v('hc-motivo'),status:'Enviada',origem:'Formulário interno SIGMA',criadoEm:serverTimestamp()};
+if(!v("hc-leito")||!v("hc-setor")||(v("hc-setor")==="Outro"&&!v("hc-outro-setor"))){message("Informe o leito e o setor.");return}
+const payload={especialidade:'Cardiologia',dataSolicitacao:v('hc-data'),paciente:v('hc-paciente'),leito:v('hc-leito'),setor:v("hc-setor")==="Outro"?v("hc-outro-setor"):v("hc-setor"),solicitante:v('hc-solicitante'),funcao:v('hc-funcao'),motivo:v('hc-motivo'),status:'Enviada',origem:'Formulário interno SIGMA',criadoEm:serverTimestamp()};
 const btn=$('hc-submit');btn.disabled=true;message('Gravando solicitação no servidor...');
 try{
  const entry=await addDoc(coll,payload);
@@ -161,8 +167,8 @@ $('hc-csv').onclick=()=>{
 };
 $('hc-print').onclick=()=>{
  const popup=w.open('','_blank');if(!popup){message('O navegador bloqueou a janela de impressão.');return}
- const data=shown();const tr=data.map(x=>'<tr><td>'+esc(x.dataSolicitacao||'')+'</td><td>'+esc(x.paciente)+'</td><td>'+esc(x.leito)+'</td><td>'+esc(x.solicitante)+'</td><td>'+esc(x.status)+'</td><td>'+esc(x.motivo)+'</td><td>'+esc(x.ultimaObservacao||'—')+'</td></tr>').join('');
- const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>SIGMA - Relatório Cardiologia</title><style>@page{size:A4 landscape;margin:9mm}body{font:10px Arial;color:#20374a}h1{color:#0b5789;font-size:20px;margin-bottom:3px}p{color:#536679;font-size:11px}table{width:100%;border-collapse:collapse;table-layout:fixed}td,th{border:1px solid #cddce6;padding:5px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#eaf3fb}thead{display:table-header-group}tr{break-inside:avoid}.meta{border-bottom:2px solid #0c6796;margin-bottom:12px;padding-bottom:8px}</style></head><body><div class="meta"><h1>SIGMA · Hospital São José</h1><strong>NIR — Relatório de Solicitações de Cardiologia</strong><p>Emitido em '+esc(new Date().toLocaleString('pt-BR'))+' · '+data.length+' registros filtrados dentre '+rows.length+' carregados. '+(more?'Existem registros adicionais não carregados.':'')+'</p></div><table><thead><tr><th>Data</th><th>Paciente</th><th>Leito</th><th>Solicitante</th><th>Status</th><th>Motivo</th><th>Desfecho</th></tr></thead><tbody>'+tr+'</tbody></table><p>Documento gerado para acompanhamento de solicitações formalizadas. Não substitui registro no prontuário.</p></body></html>';
+ const data=shown();const tr=data.map(x=>'<tr><td>'+esc(x.dataSolicitacao||'')+'</td><td>'+esc(x.paciente)+'</td><td>'+esc(x.leito)+'</td><td>'+esc(x.setor||'—')+'</td><td>'+esc(x.solicitante)+'</td><td>'+esc(x.status)+'</td><td>'+esc(x.motivo)+'</td><td>'+esc(x.ultimaObservacao||'—')+'</td></tr>').join('');
+ const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>SIGMA - Relatório Cardiologia</title><style>@page{size:A4 landscape;margin:9mm}body{font:10px Arial;color:#20374a}h1{color:#0b5789;font-size:20px;margin-bottom:3px}p{color:#536679;font-size:11px}table{width:100%;border-collapse:collapse;table-layout:fixed}td,th{border:1px solid #cddce6;padding:5px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#eaf3fb}thead{display:table-header-group}tr{break-inside:avoid}.meta{border-bottom:2px solid #0c6796;margin-bottom:12px;padding-bottom:8px}</style></head><body><div class="meta"><h1>SIGMA · Hospital São José</h1><strong>NIR — Relatório de Solicitações de Cardiologia</strong><p>Emitido em '+esc(new Date().toLocaleString('pt-BR'))+' · '+data.length+' registros filtrados dentre '+rows.length+' carregados. '+(more?'Existem registros adicionais não carregados.':'')+'</p></div><table><thead><tr><th>Data</th><th>Paciente</th><th>Leito</th><th>Setor</th><th>Solicitante</th><th>Status</th><th>Motivo</th><th>Desfecho</th></tr></thead><tbody>'+tr+'</tbody></table><p>Documento gerado para acompanhamento de solicitações formalizadas. Não substitui registro no prontuário.</p></body></html>';
  popup.document.open();popup.document.write(html);popup.document.close();popup.focus();popup.setTimeout(()=>{if(!popup.closed)popup.print()},400);
 };
 render();
