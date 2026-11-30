@@ -201,6 +201,8 @@ $('hc-print').onclick=()=>{
 };
 render();
 const hearts=new Map();let unsubscribe=null;
+// Expose only a boolean to the authenticated TV renderer, never the request details.
+w.hsjCardioPendenteTV=atendimento=>!isReadOnly()&&!!clean(atendimento)&&hearts.has(clean(atendimento));
 function paintHearts(){
  const grid=$('painel-setores-detalhado');if(!grid)return;
  for(const card of grid.querySelectorAll('.sector-box')){
