@@ -26,7 +26,7 @@ tab.innerHTML='<div class="page-header"><div><h2>Solicitações de Cardiologia</
 '<label>Data da solicitação *<input id="hc-data" type="date" required></label>'+
 '<label>Quem está solicitando *<input id="hc-solicitante" minlength="3" maxlength="120" required placeholder="Nome completo do solicitante" autocomplete="off"></label>'+
 '<label>Função do solicitante <input id="hc-funcao" maxlength="80" placeholder="Opcional" autocomplete="off"></label>'+
-'</div><label>Motivo da avaliação cardiológica *<textarea id="hc-motivo" minlength="8" maxlength="3000" rows="3" required placeholder="Descreva objetivamente o motivo da solicitação"></textarea></label>'+
+'</div><fieldset style="border:0;padding:0;margin:12px 0"><legend style="font-size:12px;font-weight:700;color:#264b6a;margin-bottom:6px">Tipo de avaliação *</legend><div class="hc-buttons"><label style="display:inline-flex;align-items:center;gap:6px;border:1px solid #b9cede;border-radius:7px;padding:9px 12px;cursor:pointer"><input style="display:inline-block;width:auto;margin:0;accent-color:#087c9d" type="radio" name="hc-tipo" value="ECOTT" required>ECOTT</label><label style="display:inline-flex;align-items:center;gap:6px;border:1px solid #b9cede;border-radius:7px;padding:9px 12px;cursor:pointer"><input style="display:inline-block;width:auto;margin:0;accent-color:#087c9d" type="radio" name="hc-tipo" value="Avaliação da cardiologia" required>Avaliação da cardiologia</label><label style="display:inline-flex;align-items:center;gap:6px;border:1px solid #b9cede;border-radius:7px;padding:9px 12px;cursor:pointer"><input style="display:inline-block;width:auto;margin:0;accent-color:#087c9d" type="radio" name="hc-tipo" value="ECOTT + Avaliação da cardiologia" required>ECOTT + Avaliação da cardiologia</label></div></fieldset><label>Observações / motivo da solicitação *<textarea id="hc-motivo" minlength="8" maxlength="3000" rows="3" required placeholder="Descreva objetivamente o motivo da solicitação"></textarea></label>'+
 '<div class="hc-toolbar"><span class="hc-note">Especialidade: <strong>Cardiologia</strong> · Campos obrigatórios (*)</span><button type="submit" class="btn btn-success" id="hc-submit">Registrar solicitação</button></div><div class="hc-feedback" id="hc-feedback" role="status"></div></form></section>'+
 '<section class="hc-panel"><div class="hc-flex"><div><div class="hc-eyebrow">ACOMPANHAMENTO</div><h3>Solicitações registradas</h3><p id="hc-hint">Consulta restrita ao usuário autenticado.</p></div><div class="hc-buttons"><button class="btn" id="hc-refresh">↻ Atualizar</button><button class="btn" id="hc-csv">Exportar CSV</button></div></div>'+
 '<div id="hc-stats" class="hc-stats"></div>'+
@@ -89,6 +89,8 @@ pick.addEventListener('change',syncPick);
 $('hc-form').addEventListener('reset',()=>w.setTimeout(()=>{chosenGroup='';[...quick.children].forEach(x=>{x.setAttribute('aria-pressed','false');x.style.background='';x.style.color=''});syncBeds(true)},0));
 
 const hasDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v);
+const tipoDe=x=>x.tipoAvaliacao||String(x.motivo||'').match(/^\[Tipo: (ECOTT|Avaliação da cardiologia|ECOTT \+ Avaliação da cardiologia)\]\s*/)?.[1]||'Não informado';
+const motivoDe=x=>String(x.motivo||'').replace(/^\[Tipo: (ECOTT|Avaliação da cardiologia|ECOTT \+ Avaliação da cardiologia)\]\s*/,'');
 function shown(){
 const q=clean($('hc-search').value).toLowerCase(),status=$('hc-filter-status').value,from=$('hc-from').value,to=$('hc-to').value;
 return rows.filter(x=>x.especialidade==='Cardiologia').filter(x=>{
@@ -101,7 +103,7 @@ function render(){
 const visible=shown(),card=rows.filter(x=>x.especialidade==='Cardiologia');
 const stats=[['Carregadas',card.length],['Enviadas',card.filter(x=>x.status==='Enviada').length],['Em avaliação',card.filter(x=>x.status==='Em avaliação').length],['Finalizadas',card.filter(x=>x.status==='Finalizada').length],['Canceladas',card.filter(x=>x.status==='Cancelada').length]];
 $('hc-stats').innerHTML=stats.map(([title,num])=>'<div class="hc-stat">'+esc(title)+'<strong>'+esc(num)+'</strong></div>').join('');
-$('hc-rows').innerHTML=visible.length?visible.map(x=>'<tr><td><strong>'+esc(x.dataSolicitacao||'—')+'</strong><div style="color:#688095">'+esc(fdate(x.criadoEm))+'</div></td><td><strong>'+esc(x.paciente)+'</strong><div>'+esc(x.leito)+' · '+esc(x.setor||'—')+'</div></td><td>'+esc(x.solicitante)+'<div>'+esc(x.funcao||'')+'</div></td><td>'+esc(short(x.motivo))+'</td><td><span class="hc-chip '+(x.status==='Finalizada'?'finalizada':x.status==='Cancelada'?'cancelada':x.status==='Em avaliação'?'avaliacao':'')+'">'+esc(x.status)+'</span></td><td><button type="button" class="btn hc-detail" data-id="'+esc(x.id)+'">Ver / tratar</button></td></tr>').join(''):'<tr><td colspan="6">Nenhuma solicitação encontrada nos filtros atuais.</td></tr>';
+$('hc-rows').innerHTML=visible.length?visible.map(x=>'<tr><td><strong>'+esc(x.dataSolicitacao||'—')+'</strong><div style="color:#688095">'+esc(fdate(x.criadoEm))+'</div></td><td><strong>'+esc(x.paciente)+'</strong><div>'+esc(x.leito)+' · '+esc(x.setor||'—')+'</div></td><td>'+esc(x.solicitante)+'<div>'+esc(x.funcao||'')+'</div></td><td><strong>'+esc(tipoDe(x))+'</strong><div>'+esc(short(motivoDe(x)))+'</div>'+'</td><td><span class="hc-chip '+(x.status==='Finalizada'?'finalizada':x.status==='Cancelada'?'cancelada':x.status==='Em avaliação'?'avaliacao':'')+'">'+esc(x.status)+'</span></td><td><button type="button" class="btn hc-detail" data-id="'+esc(x.id)+'">Ver / tratar</button></td></tr>').join(''):'<tr><td colspan="6">Nenhuma solicitação encontrada nos filtros atuais.</td></tr>';
 $('hc-count').textContent='Exibindo '+visible.length+' de '+card.length+' solicitações carregadas'+(more?' (há páginas adicionais)':'')+'.';
 $('hc-more').disabled=loading||!more;
 $('hc-more').style.display=more?'':'none';
@@ -137,10 +139,12 @@ $('hc-form').onsubmit=async e=>{
 e.preventDefault();if(isReadOnly()){message('Não autorizado.');return}
 const v=id=>clean($(id).value);
 if(!$('hc-form').reportValidity())return;
+const tipoAvaliacao=$('hc-form').querySelector('input[name="hc-tipo"]:checked')?.value;
+if(!["ECOTT","Avaliação da cardiologia","ECOTT + Avaliação da cardiologia"].includes(tipoAvaliacao)){message('Selecione o tipo de avaliação.');return}
 if(v('hc-motivo').length<8){message('Descreva o motivo com pelo menos oito caracteres.');return}
 const selectedBed=beds().find(b=>key(b)===pick.value);
 if(!selectedBed){message('Selecione um paciente atualmente internado.');syncBeds(true);return}
-const payload={especialidade:'Cardiologia',dataSolicitacao:v('hc-data'),paciente:v('hc-paciente'),leito:v('hc-leito'),setor:selectedBed.setor,atendimento:selectedBed.atendimento,solicitante:v('hc-solicitante'),funcao:v('hc-funcao'),motivo:v('hc-motivo'),status:'Enviada',origem:'Formulário interno SIGMA',criadoEm:serverTimestamp()};
+const payload={especialidade:'Cardiologia',tipoAvaliacao,dataSolicitacao:v('hc-data'),paciente:v('hc-paciente'),leito:v('hc-leito'),setor:selectedBed.setor,atendimento:selectedBed.atendimento,solicitante:v('hc-solicitante'),funcao:v('hc-funcao'),motivo:v('hc-motivo'),status:'Enviada',origem:'Formulário interno SIGMA',criadoEm:serverTimestamp()};
 const btn=$('hc-submit');btn.disabled=true;message('Gravando solicitação no servidor...');
 try{
  if(typeof w.hsjCardioCreate!=='function')throw Error('Versão desatualizada. Recarregue o SIGMA.');
@@ -155,10 +159,10 @@ finally{btn.disabled=false}
 function detail(item){
  selected=item;
  $('hc-details').innerHTML='<div class="hc-detailgrid">'+[
- ['Protocolo',item.id],['Paciente',item.paciente],['Leito / referência',item.leito],['Setor',item.setor||'—'],['Solicitante',item.solicitante],['Função',item.funcao||'—'],
+ ['Protocolo',item.id],['Paciente',item.paciente],['Leito / referência',item.leito],['Setor',item.setor||'—'],['Tipo de avaliação',tipoDe(item)],['Solicitante',item.solicitante],['Função',item.funcao||'—'],
  ['Solicitado em',item.dataSolicitacao],['Situação',item.status],['Criado em',fdate(item.criadoEm)],['Origem',item.origem||'—']
  ].map(([a,b])=>'<div><strong>'+esc(a)+'</strong><p style="margin:5px 0 0;white-space:pre-wrap">'+esc(b)+'</p></div>').join('')+
- '</div><h4>Motivo registrado</h4><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(item.motivo)+'</p><h4>Histórico auditável</h4><ol class="hc-history">'+
+ '</div><h4>Motivo registrado</h4><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(motivoDe(item))+'</p><h4>Histórico auditável</h4><ol class="hc-history">'+
  (Array.isArray(item.historico)&&item.historico.length?item.historico.map(h=>'<li><strong>'+esc(h.de||'')+' → '+esc(h.para||'')+'</strong> · '+esc(fdate(h.em))+' · '+esc(h.por||'')+(h.nota?'<div>'+esc(h.nota)+'</div>':'')+'</li>').join(''):'<li>Registro original: solicitação enviada em '+esc(fdate(item.criadoEm))+'</li>')+'</ol>';
  const closed=['Finalizada','Cancelada'].includes(item.status);
  $('hc-change').classList.toggle('hc-hidden',closed||isReadOnly());
@@ -185,18 +189,18 @@ try{
 finally{button.disabled=false}
 };
 const csvCell=value=>{let str=String(value??'');if(/^[=+\-@\t\r]/.test(str))str="'"+str;return '"'+str.replace(/"/g,'""')+'"';};
-function exportRows(){return shown().map(x=>[x.id,x.dataSolicitacao,fdate(x.criadoEm),x.paciente,x.leito,x.setor,x.solicitante,x.funcao,x.motivo,x.status,x.ultimoResponsavel||'',x.ultimaObservacao||'',fdate(x.atualizadoEm),JSON.stringify(x.historico||[])]);}
+function exportRows(){return shown().map(x=>[x.id,x.dataSolicitacao,fdate(x.criadoEm),x.paciente,x.leito,x.setor,x.solicitante,x.funcao,tipoDe(x),motivoDe(x),x.status,x.ultimoResponsavel||'',x.ultimaObservacao||'',fdate(x.atualizadoEm),JSON.stringify(x.historico||[])]);}
 $('hc-csv').onclick=()=>{
  if(!rows.length)return message('Não há registros carregados para exportar.');
- const head=['Protocolo','Data','Registro','Paciente','Leito','Setor','Solicitante','Função','Motivo','Status','Último responsável','Última observação','Atualizado em','Histórico'];
+ const head=['Protocolo','Data','Registro','Paciente','Leito','Setor','Solicitante','Função','Tipo de avaliação','Motivo','Status','Último responsável','Última observação','Atualizado em','Histórico'];
  const csv='\uFEFF'+[head,...exportRows()].map(line=>line.map(csvCell).join(';')).join('\r\n');
  const a=d.createElement('a'),url=w.URL.createObjectURL(new w.Blob([csv],{type:'text/csv;charset=utf-8;'}));
  a.href=url;a.download='SIGMA_Cardiologia_'+today()+'.csv';d.body.appendChild(a);a.click();a.remove();w.setTimeout(()=>w.URL.revokeObjectURL(url),1000);
 };
 $('hc-print').onclick=()=>{
  const popup=w.open('','_blank');if(!popup){message('O navegador bloqueou a janela de impressão.');return}
- const data=shown();const tr=data.map(x=>'<tr><td>'+esc(x.dataSolicitacao||'')+'</td><td>'+esc(x.paciente)+'</td><td>'+esc(x.leito)+'</td><td>'+esc(x.setor||'—')+'</td><td>'+esc(x.solicitante)+'</td><td>'+esc(x.status)+'</td><td>'+esc(x.motivo)+'</td><td>'+esc(x.ultimaObservacao||'—')+'</td></tr>').join('');
- const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>SIGMA - Relatório Cardiologia</title><style>@page{size:A4 landscape;margin:9mm}body{font:10px Arial;color:#20374a}h1{color:#0b5789;font-size:20px;margin-bottom:3px}p{color:#536679;font-size:11px}table{width:100%;border-collapse:collapse;table-layout:fixed}td,th{border:1px solid #cddce6;padding:5px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#eaf3fb}thead{display:table-header-group}tr{break-inside:avoid}.meta{border-bottom:2px solid #0c6796;margin-bottom:12px;padding-bottom:8px}</style></head><body><div class="meta"><h1>SIGMA · Hospital São José</h1><strong>NIR — Relatório de Solicitações de Cardiologia</strong><p>Emitido em '+esc(new Date().toLocaleString('pt-BR'))+' · '+data.length+' registros filtrados dentre '+rows.length+' carregados. '+(more?'Existem registros adicionais não carregados.':'')+'</p></div><table><thead><tr><th>Data</th><th>Paciente</th><th>Leito</th><th>Setor</th><th>Solicitante</th><th>Status</th><th>Motivo</th><th>Desfecho</th></tr></thead><tbody>'+tr+'</tbody></table><p>Documento gerado para acompanhamento de solicitações formalizadas. Não substitui registro no prontuário.</p></body></html>';
+ const data=shown();const tr=data.map(x=>'<tr><td>'+esc(x.dataSolicitacao||'')+'</td><td>'+esc(x.paciente)+'</td><td>'+esc(x.leito)+'</td><td>'+esc(x.setor||'—')+'</td><td>'+esc(x.solicitante)+'</td><td>'+esc(x.status)+'</td><td>'+esc(tipoDe(x))+'</td><td>'+esc(motivoDe(x))+'</td><td>'+esc(x.ultimaObservacao||'—')+'</td></tr>').join('');
+ const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>SIGMA - Relatório Cardiologia</title><style>@page{size:A4 landscape;margin:9mm}body{font:10px Arial;color:#20374a}h1{color:#0b5789;font-size:20px;margin-bottom:3px}p{color:#536679;font-size:11px}table{width:100%;border-collapse:collapse;table-layout:fixed}td,th{border:1px solid #cddce6;padding:5px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#eaf3fb}thead{display:table-header-group}tr{break-inside:avoid}.meta{border-bottom:2px solid #0c6796;margin-bottom:12px;padding-bottom:8px}</style></head><body><div class="meta"><h1>SIGMA · Hospital São José</h1><strong>NIR — Relatório de Solicitações de Cardiologia</strong><p>Emitido em '+esc(new Date().toLocaleString('pt-BR'))+' · '+data.length+' registros filtrados dentre '+rows.length+' carregados. '+(more?'Existem registros adicionais não carregados.':'')+'</p></div><table><thead><tr><th>Data</th><th>Paciente</th><th>Leito</th><th>Setor</th><th>Solicitante</th><th>Status</th><th>Tipo de avaliação</th><th>Motivo</th><th>Desfecho</th></tr></thead><tbody>'+tr+'</tbody></table><p>Documento gerado para acompanhamento de solicitações formalizadas. Não substitui registro no prontuário.</p></body></html>';
  popup.document.open();popup.document.write(html);popup.document.close();popup.focus();popup.setTimeout(()=>{if(!popup.closed)popup.print()},400);
 };
 render();
