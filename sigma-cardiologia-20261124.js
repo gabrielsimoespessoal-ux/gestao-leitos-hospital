@@ -17,11 +17,11 @@ w.__hsjCardiologia20261124=true;ready=true;
 const {collection,doc,query,orderBy,limit,startAfter,getDocs,addDoc,runTransaction,serverTimestamp}=w.firebaseModules;
 const nav=d.querySelector('nav.subnav'),tab=d.createElement('div');
 tab.id='cardiologia';tab.className='tab-content';
-tab.innerHTML='<div class="page-header"><div><h2>Solicitações de Cardiologia</h2><p>Formalização e acompanhamento independente. Nenhum vínculo com a lista de pacientes internos.</p></div><button type="button" class="btn" id="hc-print">Imprimir relatório A4</button></div>'+
-'<section class="hc-panel"><div class="hc-flex"><div><div class="hc-eyebrow">FORMALIZAÇÃO DE PEDIDOS</div><h3>Nova solicitação</h3><p>Preenchimento manual, sem consulta automática ao painel de leitos ou aos cadastros de pacientes.</p></div><a class="hc-public" href="https://gabrielsimoespessoal-ux.github.io/gestao-leitos-hospital/solicitar-especialidade.html" target="_blank" rel="noopener noreferrer">Abrir formulário público ↗</a></div>'+
+tab.innerHTML='<div class="page-header"><div><h2>Solicitações de Cardiologia</h2><p>Formalização e acompanhamento integrado ao painel de leitos.</p></div><button type="button" class="btn" id="hc-print">Imprimir relatório A4</button></div>'+
+'<section class="hc-panel"><div class="hc-flex"><div><div class="hc-eyebrow">FORMALIZAÇÃO DE PEDIDOS</div><h3>Nova solicitação</h3><p>Selecione o setor e um paciente internado no painel de leitos.</p></div><a class="hc-public" href="https://gabrielsimoespessoal-ux.github.io/gestao-leitos-hospital/solicitar-especialidade.html" target="_blank" rel="noopener noreferrer">Formulário externo manual ↗</a></div>'+
 '<form id="hc-form" autocomplete="off"><div class="hc-grid">'+
-'<label>Nome do paciente *<input id="hc-paciente" minlength="3" maxlength="140" required placeholder="Nome completo" autocomplete="off"></label>'+
-'<label>Leito / referência *<input id="hc-leito" maxlength="60" required placeholder="Ex.: Ala A · 103" autocomplete="off"></label>'+
+'<div style="grid-column:1/-1"><label>Setor *</label><div id="hc-quick" class="hc-buttons"></div><label>Leito e paciente internado *<select id="hc-pick" required><option value="">Selecione um setor</option></select></label></div><label>Nome do paciente *<input id="hc-paciente" minlength="3" maxlength="140" required readonly></label>'+
+'<label>Leito / referência *<input id="hc-leito" maxlength="60" required readonly placeholder="Ex.: Ala A · 103" autocomplete="off"></label>'+
 '<div><label>Setor *<select id="hc-setor" required><option value="">Selecione o setor</option><option>UTI</option><option>IRMÃ LIBÂNIA</option><option>ALA A</option><option>SHR</option><option>MENTAL MASCULINA</option><option>URGÊNCIA PARTICULAR</option><option>Outro</option></select></label><label id="hc-outro-wrap" hidden style="display:none">Especifique o setor *<input id="hc-outro-setor" maxlength="80" placeholder="Digite o setor" disabled></label></div>'+
 '<label>Data da solicitação *<input id="hc-data" type="date" required></label>'+
 '<label>Quem está solicitando *<input id="hc-solicitante" minlength="3" maxlength="120" required placeholder="Nome completo do solicitante" autocomplete="off"></label>'+
@@ -55,7 +55,30 @@ const syncSector=()=>{const other=sectorGet("hc-setor").value==="Outro",wrap=sec
 sectorGet("hc-setor").addEventListener("change",syncSector);sectorForm.addEventListener("reset",()=>setTimeout(syncSector,0));syncSector();
 
 const message=(t,target='hc-feedback')=>{$(target).textContent=t};
-const isReadOnly=()=>!w.hsjAuthReady||w.usuarioAtual?.perfil==='Visitante';
+const isReadOnly=()=>!w.hsjAuthReady||!['Administrador','Operador'].includes(w.usuarioAtual?.perfil);
+const norm=x=>clean(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+const groups=['UTI','IRMÃ LIBÂNIA','ALA A','SHR','MENTAL MASCULINA','URGÊNCIA PARTICULAR','Outro'];
+const groupFor=s=>{const n=norm(s.nome);return n.includes('UTI')?'UTI':n.includes('LIBANIA')?'IRMÃ LIBÂNIA':n==='ALA A'?'ALA A':n.includes('SHR')||n.includes('ALCOOL')?'SHR':n.includes('MENTAL')&&n.includes('MASCULINA')?'MENTAL MASCULINA':n.includes('URGENCIA PARTICULAR')?'URGÊNCIA PARTICULAR':'Outro'};
+const eligible=(s,l)=>!s.virtual&&!l.virtual&&!/ESPERA VIRTUAL|SALAS OPERATORIAS|^SRPA$/.test(norm(s.nome))&&l.status==='ocupado'&&!!clean(l.paciente)&&!!clean(l.prontuario);
+const beds=()=>isReadOnly()||!w.hsjSnapshotServidorConfirmado?[]:(w.setoresData||[]).flatMap(s=>(s.leitos||[]).filter(l=>eligible(s,l)).map(l=>({setor:s.nome,leito:String(l.n),paciente:clean(l.paciente),atendimento:clean(l.prontuario),grupo:groupFor(s)})));
+const key=b=>JSON.stringify([b.setor,b.leito,b.atendimento]);
+let chosenGroup='',bedList=[],bedSig='';
+const quick=$('hc-quick'),pick=$('hc-pick');
+$('hc-setor').closest('div').style.display='none';
+$('hc-setor').required=false;
+function syncBeds(force=false){
+ const available=beds().filter(b=>b.grupo===chosenGroup),sig=JSON.stringify(available);
+ if(!force&&sig===bedSig)return;bedSig=sig;bedList=available;
+ const before=pick.value;pick.replaceChildren(new w.Option(chosenGroup?'Selecione o paciente':'Selecione um setor',''));
+ available.forEach(b=>pick.add(new w.Option(b.setor+' · '+b.leito+' — '+b.paciente,key(b))));
+ if(available.some(b=>key(b)===before))pick.value=before;
+ syncPick();
+}
+function syncPick(){const b=bedList.find(x=>key(x)===pick.value);$('hc-paciente').value=b?.paciente||'';$('hc-leito').value=b?.leito||'';$('hc-setor').value=b?.grupo||'';}
+groups.forEach(g=>{const btn=d.createElement('button');btn.type='button';btn.className='btn';btn.textContent=g==='Outro'?'OUTRO':g;btn.setAttribute('aria-pressed','false');btn.onclick=()=>{chosenGroup=g;[...quick.children].forEach(x=>{const active=x===btn;x.setAttribute('aria-pressed',String(active));x.style.background=active?'#087c9d':'';x.style.color=active?'white':''});pick.value='';syncBeds(true)};quick.appendChild(btn)});
+pick.addEventListener('change',syncPick);
+$('hc-form').addEventListener('reset',()=>w.setTimeout(()=>{chosenGroup='';[...quick.children].forEach(x=>{x.setAttribute('aria-pressed','false');x.style.background='';x.style.color=''});syncBeds(true)},0));
+
 const hasDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v);
 function shown(){
 const q=clean($('hc-search').value).toLowerCase(),status=$('hc-filter-status').value,from=$('hc-from').value,to=$('hc-to').value;
@@ -73,7 +96,7 @@ $('hc-rows').innerHTML=visible.length?visible.map(x=>'<tr><td><strong>'+esc(x.da
 $('hc-count').textContent='Exibindo '+visible.length+' de '+card.length+' solicitações carregadas'+(more?' (há páginas adicionais)':'')+'.';
 $('hc-more').disabled=loading||!more;
 $('hc-more').style.display=more?'':'none';
-$('hc-hint').textContent='Origem exclusiva: formulários de Cardiologia. Sem importação ou ligação com pacientes internos. Atualize para consultar novas solicitações.';
+$('hc-hint').textContent='Solicitações de Cardiologia. Os pedidos integrados acompanham o atendimento no painel.';
 }
 async function refresh(reset=false){
  if(loading)return;
@@ -106,11 +129,19 @@ e.preventDefault();if(isReadOnly()){message('Não autorizado.');return}
 const v=id=>clean($(id).value);
 if(!$('hc-form').reportValidity())return;
 if(v('hc-motivo').length<8){message('Descreva o motivo com pelo menos oito caracteres.');return}
-if(!v("hc-leito")||!v("hc-setor")||(v("hc-setor")==="Outro"&&!v("hc-outro-setor"))){message("Informe o leito e o setor.");return}
-const payload={especialidade:'Cardiologia',dataSolicitacao:v('hc-data'),paciente:v('hc-paciente'),leito:v('hc-leito'),setor:v("hc-setor")==="Outro"?v("hc-outro-setor"):v("hc-setor"),solicitante:v('hc-solicitante'),funcao:v('hc-funcao'),motivo:v('hc-motivo'),status:'Enviada',origem:'Formulário interno SIGMA',criadoEm:serverTimestamp()};
+const selectedBed=beds().find(b=>key(b)===pick.value);
+if(!selectedBed){message('Selecione um paciente atualmente internado.');syncBeds(true);return}
+const payload={especialidade:'Cardiologia',dataSolicitacao:v('hc-data'),paciente:v('hc-paciente'),leito:v('hc-leito'),setor:selectedBed.setor,atendimento:selectedBed.atendimento,solicitante:v('hc-solicitante'),funcao:v('hc-funcao'),motivo:v('hc-motivo'),status:'Enviada',origem:'Formulário interno SIGMA',criadoEm:serverTimestamp()};
 const btn=$('hc-submit');btn.disabled=true;message('Gravando solicitação no servidor...');
 try{
- const entry=await addDoc(coll,payload);
+ const entry=doc(coll);
+ await runTransaction(w.db,async tx=>{
+  const current=await tx.get(doc(w.db,'hospital','dados'));
+  const sec=current.data()?.setoresData?.find(x=>x.nome===selectedBed.setor);
+  const bed=sec?.leitos?.find(x=>String(x.n)===selectedBed.leito);
+  if(!sec||!bed||!eligible(sec,bed)||clean(bed.prontuario)!==selectedBed.atendimento||clean(bed.paciente)!==selectedBed.paciente)throw Error('O paciente ou leito mudou. Atualize a seleção.');
+  tx.set(entry,payload);
+ });
  $('hc-form').reset();$('hc-data').value=today();
  message('✓ Solicitação registrada! Protocolo: '+entry.id.slice(0,12).toUpperCase());
  await refresh(true);
@@ -172,8 +203,36 @@ $('hc-print').onclick=()=>{
  popup.document.open();popup.document.write(html);popup.document.close();popup.focus();popup.setTimeout(()=>{if(!popup.closed)popup.print()},400);
 };
 render();
+const hearts=new Map();let unsubscribe=null;
+function paintHearts(){
+ const grid=$('painel-setores-detalhado');if(!grid)return;
+ for(const card of grid.querySelectorAll('.sector-box')){
+  const sector=(w.setoresData||[]).find(x=>norm(x.nome)===norm(card.querySelector('.sector-title-row h3')?.textContent));if(!sector)continue;
+  for(const pill of card.querySelectorAll('.leito-pill')){
+   const bed=sector.leitos.find(x=>String(x.n)===String(pill.firstChild?.textContent||'').trim());
+   const pending=!isReadOnly()&&bed&&eligible(sector,bed)?hearts.get(clean(bed.prontuario))||[]:[];
+   let badge=pill.querySelector('.hc-heart');
+   if(!pending.length){badge?.remove();continue}
+   if(!badge){badge=d.createElement('button');badge.type='button';badge.className='hc-heart';badge.textContent='♥';badge.style.cssText='position:absolute;right:0;top:0;z-index:20;background:white;color:#c51d43;border:1px solid #c51d43;border-radius:50%;width:20px;height:20px;padding:0;line-height:18px;font-size:13px;cursor:pointer';pill.style.position='relative';pill.appendChild(badge)}
+   badge.title=pending.length+' avaliação(ões) de Cardiologia pendente(s)';badge.setAttribute('aria-label',badge.title);
+   badge.onclick=e=>{e.preventDefault();e.stopPropagation();if(isReadOnly())return;w.switchTab('cardiologia',navItem);detail(pending[0])};
+  }
+ }
+}
+function subscribe(){
+ if(isReadOnly()){if(unsubscribe){unsubscribe();unsubscribe=null}hearts.clear();paintHearts();return}
+ if(unsubscribe)return;
+ unsubscribe=w.firebaseModules.onSnapshot(query(coll,w.firebaseModules.orderBy('criadoEm','desc')),snap=>{
+  if(snap.metadata?.fromCache)return;
+  hearts.clear();snap.docs.forEach(x=>{const item={id:x.id,...x.data()};if(item.especialidade!=='Cardiologia'||!['Enviada','Em avaliação'].includes(item.status)||!item.atendimento)return;const k=clean(item.atendimento);if(!hearts.has(k))hearts.set(k,[]);hearts.get(k).push(item)});paintHearts();
+ },()=>{unsubscribe=null;hearts.clear();paintHearts();message('Não foi possível sincronizar as pendências de Cardiologia.')});
+}
+let queued=false;const grid=$('painel-setores-detalhado');
+if(grid)new w.MutationObserver(()=>{if(queued)return;queued=true;w.setTimeout(()=>{queued=false;paintHearts()},100)}).observe(grid,{childList:true,subtree:true});
+w.setInterval(()=>{if(!d.hidden){subscribe();if(tab.classList.contains('active'))syncBeds();}},2000);
+subscribe();
 const previous=w.switchTab;
-w.switchTab=function(tabId){const result=previous.apply(this,arguments);if(tabId==='cardiologia'&&Date.now()-lastUpdated>20000)refresh(true);return result};
+w.switchTab=function(tabId){const result=previous.apply(this,arguments);if(tabId==='cardiologia'){syncBeds(true);if(Date.now()-lastUpdated>20000)refresh(true);}return result};
 return true;
 }
 frame.addEventListener('load',()=>{ready=false;setTimeout(setup,400)});
