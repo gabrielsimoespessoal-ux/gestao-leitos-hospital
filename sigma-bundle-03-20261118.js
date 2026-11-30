@@ -313,6 +313,7 @@ style.textContent=`
 #hsj-tv-screen .tv-sex{font-size:clamp(8px,1.15vw,15px);color:white;text-shadow:0 1px 2px #000;font-weight:900}
 #hsj-tv-screen .tv-cm{font-size:clamp(6px,.65vw,9px);color:#fff;background:#7c3aed;padding:1px;font-weight:900}
 #hsj-tv-screen .tv-ped{font-size:clamp(6px,.65vw,9px);color:#422006;background:#fbbf24;padding:1px;font-weight:900;border-radius:2px}\n#hsj-tv-screen .tv-iso{font-size:clamp(6px,.65vw,9px);color:#fff;background:#b91c1c;padding:1px;font-weight:900}
+#hsj-tv-screen .tv-cardio{font-size:clamp(8px,1vw,14px);color:#b51239;background:#fff;border-radius:3px;padding:0 1px;font-weight:900;line-height:1}
 #hsj-tv-screen .tv-bed-id{display:block;white-space:nowrap;line-height:1;font-weight:900}
 #hsj-tv-screen .tv-bed[data-status=ocupado]{background:#822b39;color:#fff}
 #hsj-tv-screen .tv-bed[data-status=disponivel]{background:#145f42;color:#fff}
@@ -335,7 +336,7 @@ style.textContent=`
 document.head.appendChild(style);
 const toggle=document.createElement('button');toggle.id='hsj-tv-toggle';toggle.type='button';toggle.textContent='▣ Modo TV';toggle.title='Exibir painel de leitos e indicadores em tela cheia';document.body.appendChild(toggle);
 const screen=document.createElement('section');screen.id='hsj-tv-screen';screen.setAttribute('aria-label','Modo TV do painel de leitos');
-screen.innerHTML='<header class="tv-header"><div><div class="tv-heading">HOSPITAL SÃO JOSÉ · PAINEL DE LEITOS</div><div class="tv-subtitle">Visualização em tempo real · Somente leitura</div></div><div class="tv-controls"><time class="tv-clock" id="hsj-tv-clock"></time><button type="button" id="hsj-tv-fullscreen">⛶ Tela cheia</button><button type="button" id="hsj-tv-exit">✕ Sair</button></div></header><div class="tv-sectors" id="hsj-tv-sectors"></div><footer class="tv-footer"><div class="tv-footer-title">Indicadores de ocupação</div><div class="tv-kpis" id="hsj-tv-kpis"></div><div class="tv-legend" style="margin-top:3px"><span><i class="tv-dot" style="background:#145f42"></i>Disponível</span><span><i class="tv-dot" style="background:#822b39"></i>Ocupado</span><span><i class="tv-dot" style="background:#1a5288"></i>Reserva masc.</span><span><i class="tv-dot" style="background:#b83280"></i>Reserva fem.</span><span><i class="tv-dot" style="background:#475569"></i>Reserva sem sexo</span><span><i class="tv-dot" style="background:#886117"></i>Higienização</span><span><i class="tv-dot" style="background:#4c3a70"></i>Bloqueado</span></div></footer>';
+screen.innerHTML='<header class="tv-header"><div><div class="tv-heading">HOSPITAL SÃO JOSÉ · PAINEL DE LEITOS</div><div class="tv-subtitle">Visualização em tempo real · Somente leitura</div></div><div class="tv-controls"><time class="tv-clock" id="hsj-tv-clock"></time><button type="button" id="hsj-tv-fullscreen">⛶ Tela cheia</button><button type="button" id="hsj-tv-exit">✕ Sair</button></div></header><div class="tv-sectors" id="hsj-tv-sectors"></div><footer class="tv-footer"><div class="tv-footer-title">Indicadores de ocupação</div><div class="tv-kpis" id="hsj-tv-kpis"></div><div class="tv-legend" style="margin-top:3px"><span><i class="tv-dot" style="background:#145f42"></i>Disponível</span><span><i class="tv-dot" style="background:#822b39"></i>Ocupado</span><span><i class="tv-dot" style="background:#1a5288"></i>Reserva masc.</span><span><i class="tv-dot" style="background:#b83280"></i>Reserva fem.</span><span><i class="tv-dot" style="background:#475569"></i>Reserva sem sexo</span><span><i class="tv-dot" style="background:#886117"></i>Higienização</span><span><i class="tv-dot" style="background:#4c3a70"></i>Bloqueado</span><span><b style="color:#ff7894">♥</b> Cardiologia pendente</span></div></footer>';
 document.body.appendChild(screen);
 const sectorsNode=screen.querySelector('#hsj-tv-sectors'),kpiNode=screen.querySelector('#hsj-tv-kpis');
 const statuses={disponivel:'Livre',ocupado:'Ocupado',reservado:'Reserva',higienizacao:'Higien.',bloqueado:'Bloqueio'};
@@ -444,7 +445,8 @@ function bedDetail(bed,sector,base){
  const dc=bed.dadosCirurgicos;
  const reservaCirurgica=bed.status==='reservado'&&!!dc&&typeof dc==='object';
  const cc=['ocupado','reservado'].includes(bed.status)&&(/cirurg/.test(profile)||reservaCirurgica);
- return {sex,isolated,cc,pediatric};
+ const cardio=bed.status==='ocupado'&&!!frame.contentWindow?.hsjCardioPendenteTV?.(bed.prontuario);
+ return {sex,isolated,cc,pediatric,cardio};
 }
 function tooltipForBed(bed,base){
  const status=Object.hasOwn(statuses,bed.status)?bed.status:'outro';
@@ -484,7 +486,7 @@ function render(){
  const beds=Array.isArray(s.leitos)?s.leitos:[];
  if(operationalSector(s))beds.forEach(l=>{counts.total++;if(Object.hasOwn(counts,l.status))counts[l.status]++});
  else transitoryTotal+=beds.length;
- return '<article class="tv-sector"><div class="tv-sector-header"><div class="tv-sector-name">'+escapeHtml(s.nome)+'</div><div class="tv-sector-count">'+beds.length+' leitos</div></div><div class="tv-beds">'+beds.map(l=>{const status=Object.hasOwn(statuses,l.status)?l.status:'outro';const detail=bedDetail(l,s,base);const markers=(detail.sex?'<b class="tv-sex">'+detail.sex+'</b>':'')+(detail.isolated?'<b class="tv-iso">ISO</b>':'')+(detail.cc?'<b class="tv-cm">C.C</b>':'')+(detail.pediatric?'<b class="tv-ped">PED</b>':'');const sexColor=detail.sex==='♂'?'masculino':detail.sex==='♀'?'feminino':'nao-informado';return '<div class="tv-bed" data-status="'+status+'" data-sex="'+sexColor+'" title="'+escapeHtml(tooltipForBed(l,base))+'"><span class="tv-markers">'+markers+'</span><span class="tv-bed-id">'+escapeHtml(l.n)+'</span></div>'}).join('')+'</div></article>';
+ return '<article class="tv-sector"><div class="tv-sector-header"><div class="tv-sector-name">'+escapeHtml(s.nome)+'</div><div class="tv-sector-count">'+beds.length+' leitos</div></div><div class="tv-beds">'+beds.map(l=>{const status=Object.hasOwn(statuses,l.status)?l.status:'outro';const detail=bedDetail(l,s,base);const markers=(detail.sex?'<b class="tv-sex">'+detail.sex+'</b>':'')+(detail.isolated?'<b class="tv-iso">ISO</b>':'')+(detail.cc?'<b class="tv-cm">C.C</b>':'')+(detail.pediatric?'<b class="tv-ped">PED</b>':'')+(detail.cardio?'<b class="tv-cardio" aria-label="Cardiologia pendente">♥</b>':'');const sexColor=detail.sex==='♂'?'masculino':detail.sex==='♀'?'feminino':'nao-informado';return '<div class="tv-bed" data-status="'+status+'" data-sex="'+sexColor+'" title="'+escapeHtml(tooltipForBed(l,base))+'"><span class="tv-markers">'+markers+'</span><span class="tv-bed-id">'+escapeHtml(l.n)+'</span></div>'}).join('')+'</div></article>';
  }).join('');
  const capacity=counts.total-counts.bloqueado;const rate=capacity?(counts.ocupado/capacity*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
  const vals=[['Leitos efetivos',counts.total],['Ocupados',counts.ocupado],['Disponíveis',counts.disponivel],['Reservados',counts.reservado],['Higienização',counts.higienizacao],['Bloqueados',counts.bloqueado],['Ocupação',rate],['Transitórios (não computados)',transitoryTotal]];
