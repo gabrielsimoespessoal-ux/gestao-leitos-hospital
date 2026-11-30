@@ -143,14 +143,9 @@ if(!selectedBed){message('Selecione um paciente atualmente internado.');syncBeds
 const payload={especialidade:'Cardiologia',dataSolicitacao:v('hc-data'),paciente:v('hc-paciente'),leito:v('hc-leito'),setor:selectedBed.setor,atendimento:selectedBed.atendimento,solicitante:v('hc-solicitante'),funcao:v('hc-funcao'),motivo:v('hc-motivo'),status:'Enviada',origem:'Formulário interno SIGMA',criadoEm:serverTimestamp()};
 const btn=$('hc-submit');btn.disabled=true;message('Gravando solicitação no servidor...');
 try{
- const entry=doc(coll);
- await runTransaction(w.db,async tx=>{
-  const current=await tx.get(doc(w.db,'hospital','dados'));
-  const sec=current.data()?.setoresData?.find(x=>x.nome===selectedBed.setor);
-  const bed=sec?.leitos?.find(x=>String(x.n)===selectedBed.leito);
-  if(!sec||!bed||!eligible(sec,bed)||clean(bed.prontuario)!==selectedBed.atendimento||clean(bed.paciente)!==selectedBed.paciente)throw Error('O paciente ou leito mudou. Atualize a seleção.');
-  tx.set(entry,dbValue(payload));
- });
+ if(typeof w.hsjCardioCreate!=='function')throw Error('Versão desatualizada. Recarregue o SIGMA.');
+ const {criadoEm,...fields}=payload;
+ const entry={id:await w.hsjCardioCreate(JSON.stringify(fields))};
  $('hc-form').reset();$('hc-data').value=today();
  message('✓ Solicitação registrada! Protocolo: '+entry.id.slice(0,12).toUpperCase());
  await refresh(true);
@@ -183,15 +178,8 @@ if(['Finalizada','Cancelada'].includes(to)&&note.length<8){message('Registre uma
 const button=$('hc-save');button.disabled=true;
 try{
  const ref=doc(w.db,'solicitacoes_especialidades',id);
- await runTransaction(w.db,async tx=>{
-  const snap=await tx.get(ref);if(!snap.exists())throw Error('Solicitação não encontrada no servidor.');
-  const cur=snap.data();
-  if(cur.especialidade!=='Cardiologia'||!allowed(cur.status,to))throw Error('O status foi alterado por outro usuário. Atualize e confira.');
-  const history=Array.isArray(cur.historico)?cur.historico.slice():[];
-  if(history.length>=200)throw Error('Limite de histórico atingido. Solicite revisão administrativa.');
-  history.push({de:cur.status,para:to,por:actor,nota:note,em:new Date().toISOString()});
-  tx.update(ref,dbValue({status:to,historico:history,atualizadoEm:serverTimestamp(),ultimoResponsavel:actor,ultimaObservacao:note}));
- });
+ if(typeof w.hsjCardioFinish!=='function')throw Error('Versão desatualizada. Recarregue o SIGMA.');
+ await w.hsjCardioFinish(JSON.stringify({id,to,actor,note}));
  $('hc-modal').hidden=true;selected=null;message('✓ Atualização confirmada no servidor.');await refresh(true);
 }catch(err){message('Falha no registro do desfecho: '+String(err.message||err),'hc-changefeedback')}
 finally{button.disabled=false}
