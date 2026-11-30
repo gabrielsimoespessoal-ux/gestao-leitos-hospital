@@ -79,6 +79,8 @@
         window.hsjCardioCreate = async function(json) {
           if(!window.hsjAuthReady || !['Administrador','Operador'].includes(window.usuarioAtual?.perfil)) throw Error('Acesso não autorizado.');
           const p=JSON.parse(json);
+          if(!['ECOTT','Avaliação da cardiologia','ECOTT + Avaliação da cardiologia'].includes(p.tipoAvaliacao))throw Error('Selecione o tipo de avaliação.');
+          if(typeof p.motivo!=='string'||p.motivo.trim().length<8||p.motivo.length>3000)throw Error('Informe o motivo da solicitação.');
           const ref=doc(collection(db,'solicitacoes_especialidades'));
           await runTransaction(db,async tx=>{
             const current=await tx.get(doc(db,'hospital','dados'));
