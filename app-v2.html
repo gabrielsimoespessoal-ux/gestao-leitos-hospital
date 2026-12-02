@@ -358,7 +358,8 @@
             if(a.expectedSetor&&loc.s.nome!==a.expectedSetor)throw Error('Paciente mudou de setor em outro computador.');
             if(a.expectedLeito&&String(loc.l.n)!==String(a.expectedLeito))throw Error('Paciente mudou de leito em outro computador.');
             if(a.expectedNome&&String(loc.l.paciente||'')!==a.expectedNome)throw Error('Cadastro foi alterado em outro computador.');
-            const fields=['nome','nascimento','perfil','sexo','convenio','precaucao','origem','previsaoAlta'];
+            const fields=['nome','nascimento','perfil','sexo','convenio','precaucao','origem','previsaoAlta','observacoesCadastro'];
+            if(a.observacoesCadastro!==undefined)a.observacoesCadastro=String(a.observacoesCadastro).slice(0,1000);
             fields.forEach(k=>{if(a[k]!==undefined)cadastro[k]=a[k]});
             loc.l.paciente=a.nome;
             state._meta={...(state._meta||{}),revision:Number(state._meta?.revision||0)+1,previousRevision:Number(state._meta?.revision||0),updatedAt:when,editor:a.usuario||'usuario',safeguards:'edicao-paciente-atomica'};
@@ -722,6 +723,7 @@
                     nome:args.nome||'',nascimento:args.nasc||'',sexo:args.sexo||'',
                     perfil:args.perfil||'',convenio:args.convenio||'',origem:args.origem||'',
                     precaucao:args.precaucao||'Nenhuma',
+                    observacoesCadastro:args.observacoesCadastro===undefined?(dados.basePacientesCadastrados[args.pr]?.observacoesCadastro||''):String(args.observacoesCadastro).slice(0,1000),
                     previsaoAlta:args.previsaoAlta||'',
                     medicoCirurgiao:args.medicoCirurgiao||'',dataHoraCirurgia:args.dataHoraCirurgia||'',procedimentoProposto:args.procedimentoProposto||'',
                     statusInternacao: statusDestino==='ocupado' || outrosVinculos.some(x=>x.ll.status==='ocupado')?'ativo':'reservado',
@@ -752,7 +754,7 @@
                     setor:args.setor,leito:args.leito,prontuario:args.pr,paciente:args.nome,
                     acao:args.acao,statusDestino:statusDestino,usuario:args.usuario||'usuario',revisao:rev
                 })));
-                return {ok:true,status:statusDestino,revisao:rev};
+                return {ok:true,status:statusDestino,revisao:rev,observacoesCadastro:dados.basePacientesCadastrados[args.pr].observacoesCadastro};
             });
             return JSON.parse(JSON.stringify(resultado));
         };
@@ -791,7 +793,7 @@
             const original=registros[provis]||{};
             if(real!==provis&&registros[real]&&registros[real].statusInternacao==='ativo')throw Error('Prontuário definitivo já possui internação ativa.');
             leito.status='ocupado';leito.prontuario=real;
-            registros[real]={...original,...(registros[real]||{}),nome:args.nome,nascimento:args.nascimento||original.nascimento||'',sexo:args.sexo||original.sexo||'',perfil:args.perfil||original.perfil||'',convenio:args.convenio||original.convenio||'',origem:args.origem||original.origem||'',precaucao:args.precaucao||original.precaucao||'',statusInternacao:'ativo',dataAdmissao:agora.toISOString()};
+            registros[real]={...original,...(registros[real]||{}),observacoesCadastro:original.observacoesCadastro??registros[real]?.observacoesCadastro??'',nome:args.nome,nascimento:args.nascimento||original.nascimento||'',sexo:args.sexo||original.sexo||'',perfil:args.perfil||original.perfil||'',convenio:args.convenio||original.convenio||'',origem:args.origem||original.origem||'',precaucao:args.precaucao||original.precaucao||'',statusInternacao:'ativo',dataAdmissao:agora.toISOString()};
             if(real!==provis)delete registros[provis];
             data.basePacientesCadastrados=registros;
             data.movimentacoesHistorico=Array.isArray(data.movimentacoesHistorico)?data.movimentacoesHistorico:[];
@@ -1731,6 +1733,7 @@
                     </div>
                 </div>
 
+                <div class="form-group" style="margin:0 0 12px"><label for="mov-observacoes">Observações (opcional)</label><textarea id="mov-observacoes" rows="3" maxlength="1000" placeholder="Informações adicionais do cadastro ou da reserva" style="width:100%;box-sizing:border-box;resize:vertical;padding:9px;border:1px solid var(--border);border-radius:6px;font:inherit"></textarea></div>
                 <!-- CAMPOS CONDICIONAIS PARA RESERVA CIRÚRGICA -->
                 <div id="bloco-campos-cirurgicos" style="display:none; background:#f1f5f9; padding:1rem; border-radius:6px; border:1px solid var(--border); margin-bottom:1rem;">
                     <h4 style="font-size:0.9rem; color:var(--secondary); margin-bottom:0.75rem;">Dados Específicos do Procedimento Cirúrgico</h4>
@@ -3094,6 +3097,7 @@
 
         function buscarPacientePorProntuario(prontuario) {
             var p = prontuario.trim();
+            document.getElementById('mov-observacoes').value=basePacientesCadastrados[p]?.observacoesCadastro||'';
             if(!p) return;
             if(basePacientesCadastrados[p]) {
                 var dados = basePacientesCadastrados[p];
@@ -3545,6 +3549,7 @@
                         precaucao: precaucao,
                         origem: origem,
                         previsaoAlta: previsaoAltaPaciente,
+                        observacoesCadastro:document.getElementById('mov-observacoes').value.trim(),
                         medicoCirurgiao: medicoCirurgicoSeguro,
                         dataHoraCirurgia: dataCirurgiaSegura,
                         procedimentoProposto: procedimentoSeguro,
@@ -3568,6 +3573,7 @@
                         origem: origem,
                         precaucao: precaucao,
                         previsaoAlta: previsaoAltaPaciente || '',
+                        observacoesCadastro:resultadoSeguro.observacoesCadastro??basePacientesCadastrados[identificadorRegistro]?.observacoesCadastro??'',
                         statusInternacao: resultadoSeguro.status === 'ocupado' ? 'ativo' : 'reservado',
                         dataAdmissao: resultadoSeguro.status === 'ocupado' ? new Date().toISOString() : ((basePacientesCadastrados[atendimento]||{}).dataAdmissao || '')
                     };
@@ -3575,6 +3581,7 @@
                     renderizarPainelLeitos();
                     atualizarTabelaPacientesInternos();
 
+                    document.getElementById('mov-observacoes').value='';
                     document.getElementById('mov-atendimento').value = '';
                     document.getElementById('mov-paciente').value = '';
                     document.getElementById('mov-nascimento').value = '';
