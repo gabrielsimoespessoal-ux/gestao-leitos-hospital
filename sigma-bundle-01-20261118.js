@@ -409,7 +409,7 @@
               const resultado=await w.executarEntradaLeitoAtomica({
                 acao:ac,setor:setor,leito:leito,pr:pr,nome:nome,nasc:nasc,
                 sexo:sexo,perfil:perfil,convenio:conv,precaucao:prec,origem:origem,
-                previsaoAlta:previsao,usuario:w.usuarioAtual?.nome||'usuario'
+                previsaoAlta:previsao,observacoesCadastro:d.getElementById('mov-observacoes')?.value.trim(),usuario:w.usuarioAtual?.nome||'usuario'
               });
 
               // Atualiza somente a representação local correspondente ao commit confirmado.
@@ -419,14 +419,14 @@
               w.basePacientesCadastrados[pr]={
                 ...(w.basePacientesCadastrados[pr]||{}),
                 nome,nascimento:nasc,sexo,perfil,convenio:conv,precaucao:prec,origem,
-                previsaoAlta:previsao,statusInternacao:resultado.status==='ocupado'?'ativo':'reservado',
+                previsaoAlta:previsao,observacoesCadastro:resultado.observacoesCadastro??w.basePacientesCadastrados[pr]?.observacoesCadastro??'',statusInternacao:resultado.status==='ocupado'?'ativo':'reservado',
                 prontuarioPendente:gerado
               };
 
               if(typeof w.renderizarPainelLeitos==='function')w.renderizarPainelLeitos();
               if(typeof w.atualizarTabelaPacientesInternos==='function')w.atualizarTabelaPacientesInternos();
 
-              ['mov-atendimento','mov-paciente','mov-nascimento'].forEach(id=>{const el=d.getElementById(id);if(el)el.value='';});
+              ['mov-atendimento','mov-paciente','mov-nascimento','mov-observacoes'].forEach(id=>{const el=d.getElementById(id);if(el)el.value='';});
               if(d.getElementById('mov-previsao-alta-paciente'))d.getElementById('mov-previsao-alta-paciente').value='';
               const acEl=d.getElementById('mov-acao');if(acEl)acEl.selectedIndex=0;
 
@@ -450,7 +450,7 @@
                       throw Error('Manutenção não confirmada pelo servidor.');
                     const resultadoRecuperado=await w.executarEntradaLeitoAtomica({
                       acao:ac,setor,leito,pr,nome,nasc,sexo,perfil,convenio:conv,
-                      precaucao:prec,origem,previsaoAlta:previsao,
+                      precaucao:prec,origem,previsaoAlta:previsao,observacoesCadastro:d.getElementById('mov-observacoes')?.value.trim(),
                       usuario:w.usuarioAtual?.nome||'usuario'
                     });
                     if(!resultadoRecuperado?.status)throw Error('O banco não confirmou a movimentação após a recuperação.');
@@ -460,12 +460,12 @@
                     if(w.basePacientesCadastrados)w.basePacientesCadastrados[pr]={
                       ...(w.basePacientesCadastrados[pr]||{}),nome,nascimento:nasc,sexo,
                       perfil,convenio:conv,precaucao:prec,origem,
-                      previsaoAlta:previsao,statusInternacao:resultadoRecuperado.status==='ocupado'?'ativo':'reservado',
+                      previsaoAlta:previsao,observacoesCadastro:resultadoRecuperado.observacoesCadastro??w.basePacientesCadastrados[pr]?.observacoesCadastro??'',statusInternacao:resultadoRecuperado.status==='ocupado'?'ativo':'reservado',
                       prontuarioPendente:gerado
                     };
                     w.renderizarPainelLeitos?.();
                     w.atualizarTabelaPacientesInternos?.();
-                    ['mov-atendimento','mov-paciente','mov-nascimento'].forEach(id=>{const el=d.getElementById(id);if(el)el.value='';});
+                    ['mov-atendimento','mov-paciente','mov-nascimento','mov-observacoes'].forEach(id=>{const el=d.getElementById(id);if(el)el.value='';});
                     if(d.getElementById('mov-previsao-alta-paciente'))d.getElementById('mov-previsao-alta-paciente').value='';
                     const action=d.getElementById('mov-acao');if(action)action.selectedIndex=0;
                     w.alert('MANUTENÇÃO CONFIRMADA. '+(ac==='Admissão'?'Admissão':'Reserva')+' salva com sucesso no banco após o arquivamento seguro do histórico.');
@@ -566,6 +566,7 @@
           set('mov-acao',acao);
           set('mov-atendimento',isTemp(finalPr)?'':finalPr);
           set('mov-paciente',nome);
+          set('mov-observacoes',b.observacoesCadastro||'');
           set('mov-nascimento',nasc);
           set('mov-sexo',sexo);
           set('mov-convenio',conv);
@@ -2150,9 +2151,9 @@ if(typeof original==='function')w.executarMovimentacaoLeito=async function(){
   const pr=get('mov-atendimento')||('RES-'+Date.now()+'-'+Math.random().toString(36).slice(2,6));
   // Reserva não é admissão e não contabiliza ocupação ou entrada nos indicadores.
   try{
-   const r=await w.executarEntradaLeitoAtomica({acao:ac,setor,leito,pr,nome,nasc,sexo,perfil,origem,convenio:get('mov-convenio'),precaucao:get('mov-precaucao'),previsaoAlta:get('mov-previsao-alta-paciente'),medicoCirurgiao:medico,dataHoraCirurgia:dataHora,procedimentoProposto:procedimento,contabilizarIndicadores:false,usuario:w.usuarioAtual?.nome||'usuario'});
+   const r=await w.executarEntradaLeitoAtomica({acao:ac,setor,leito,pr,nome,nasc,sexo,perfil,origem,convenio:get('mov-convenio'),precaucao:get('mov-precaucao'),previsaoAlta:get('mov-previsao-alta-paciente'),observacoesCadastro:d.getElementById('mov-observacoes')?.value.trim(),medicoCirurgiao:medico,dataHoraCirurgia:dataHora,procedimentoProposto:procedimento,contabilizarIndicadores:false,usuario:w.usuarioAtual?.nome||'usuario'});
    if(r?.status!=='reservado')throw Error('Banco não confirmou status reservado.');
-   ['mov-atendimento','mov-paciente','mov-nascimento'].forEach(id=>{const el=d.getElementById(id);if(el)el.value='';});
+   ['mov-atendimento','mov-paciente','mov-nascimento','mov-observacoes'].forEach(id=>{const el=d.getElementById(id);if(el)el.value='';});
    w.alert('Reserva cirúrgica '+(r.jaExistia?'já existente e confirmada':'GRAVADA NO BANCO')+' para '+setor+' / leito '+leito+'. Aguarde a atualização do painel.');
   }catch(e){w.alert('RESERVA NÃO CONFIRMADA: '+(e?.message||e)+'\\nConfira o status do leito antes de repetir.');}
   return;
@@ -2352,7 +2353,7 @@ try{
    set('mov-setor',setor);if(typeof w.atualizarSelectLeitosMov==='function')w.atualizarSelectLeitosMov();set('mov-leito',numero);
    if(typeof w.ajustarPerfilPorSetor==='function')w.ajustarPerfilPorSetor(setor);
    const b=w.basePacientesCadastrados?.[l.prontuario]||{};
-   set('mov-atendimento',l.prontuario||'');set('mov-paciente',l.paciente||b.nome||'');
+   set('mov-atendimento',l.prontuario||'');set('mov-paciente',l.paciente||b.nome||'');set('mov-observacoes',['ocupado','reservado'].includes(l.status)?b.observacoesCadastro||'':'');
    set('mov-nascimento',b.nascimento);set('mov-sexo',b.sexo);set('mov-convenio',b.convenio);set('mov-origem',b.origem);
    set('mov-perfil-vaga',b.perfil);set('mov-precaucao',b.precaucao);set('mov-previsao-alta-paciente',b.previsaoAlta);
    set('mov-acao',l.status==='disponivel'?'Admissão':'');
@@ -2479,6 +2480,7 @@ init();let tries=0;const interval=setInterval(()=>{init();if(didInit||++tries>=8
    ['mov-atendimento','mov-paciente','mov-nascimento','mov-sexo','mov-perfil-vaga','mov-convenio','mov-origem','mov-precaucao','mov-previsao-alta-paciente'].forEach(id=>set(id,''));
    set('mov-atendimento',l.prontuario||'');
    set('mov-paciente',l.paciente||base.nome||'');
+   set('mov-observacoes',['ocupado','reservado'].includes(l.status)?base.observacoesCadastro||'':'');
    for(const [id,key] of [['mov-nascimento','nascimento'],['mov-sexo','sexo'],['mov-perfil-vaga','perfil'],['mov-convenio','convenio'],['mov-origem','origem'],['mov-precaucao','precaucao'],['mov-previsao-alta-paciente','previsaoAlta']])set(id,base[key]||'');
    set('mov-acao','');
    const title=d.getElementById('hsj-bed-title');
@@ -2723,6 +2725,7 @@ btn.onclick=async()=>{
   const response=await w.hsjSalvarEdicaoPacienteSegura({pr,nome:name,nascimento:val('mov-nascimento'),
     sexo:val('mov-sexo'),perfil:val('mov-perfil-vaga'),convenio:val('mov-convenio'),
     precaucao:val('mov-precaucao'),origem:val('mov-origem'),
+    observacoesCadastro: d.getElementById('mov-observacoes') ? val('mov-observacoes') : undefined,
     previsaoAlta:val('mov-previsao-alta-paciente-v14')||val('mov-previsao-alta-paciente'),
     expectedSetor:sector,expectedLeito:number,expectedNome:l.paciente,
     usuario:w.usuarioAtual?.nome||'usuario'});
