@@ -1126,6 +1126,7 @@
                 const setor = (dados.setoresData||[]).find(function(x){return x.nome===args.setor;});
                 const leito = setor && (setor.leitos||[]).find(function(x){return String(x.n)===String(args.leito);});
                 if(!leito) throw new Error('Leito não encontrado.');
+                if(ehTransferencia && leito.status!=='ocupado')throw new Error('Alta por transferência exige um leito ocupado. Atualize o painel.');
 
                 if(String(leito.prontuario||'')!==String(args.pr||'')){
                     const e=new Error('O paciente deste leito foi alterado em outro computador.');
@@ -1169,9 +1170,34 @@
                     dataDesfecho:dataTxt,dataDesfechoObj:agora.toISOString()
                 });
 
-                const transferenciasEncerradas=hsjArquivarTransferenciasAoEncerrarInternacao(
-                    dados,args.pr,args.acao,agora.toISOString(),args.usuario,args.setor,args.leito
-                );
+                let transferenciasEncerradas;
+                if(ehTransferencia){
+                    const iso=agora.toISOString(),pr=String(args.pr||'').trim();
+                    const ativas=Array.isArray(dados.transferenciasAtivas)?dados.transferenciasAtivas:[];
+                    const correspondentes=ativas.filter(t=>String(t.atendimento||'').trim()===pr);
+                    const existente=correspondentes[0]||{};
+                    const cadastro=dados.basePacientesCadastrados?.[pr]||{};
+                    dados.transferenciasAtivas=ativas.filter(t=>String(t.atendimento||'').trim()!==pr);
+                    dados.transferenciasFinalizadas=Array.isArray(dados.transferenciasFinalizadas)?dados.transferenciasFinalizadas:[];
+                    dados.transferenciasFinalizadas.unshift({
+                        ...existente,
+                        data:existente.data||dataTxt,dataIso:existente.dataIso||iso,
+                        atendimento:pr,atendimentoNasc:existente.atendimentoNasc||('Pront: '+pr+' | Nasc: '+(args.nasc||cadastro.nascimento||'')),
+                        paciente:args.nome||existente.paciente||cadastro.nome||'',
+                        perfil:existente.perfil||((args.perfil||cadastro.perfil||'')+(args.sexo?' ('+args.sexo+')':'')),
+                        destino:args.unidadeDestino,status:'Finalizada',statusFinal:'Finalizada / Baixada',
+                        dusv:existente.dusv||'',plataforma:existente.plataforma||'',pendencias:existente.pendencias||'',
+                        dataFinalizacao:iso,atualizadoEm:iso,setorOrigem:args.setor,leitoOrigem:String(args.leito),
+                        origemEncerramento:'Painel de Leitos',motivoEncerramento:args.acao,
+                        encerramentoAutomatico:true,transferenciaEfetivada:true,
+                        historicoStatus:[...(Array.isArray(existente.historicoStatus)?existente.historicoStatus:[]),{dataIso:iso,status:'Finalizada',statusAnterior:existente.status||'',usuario:args.usuario||'usuario',motivo:args.acao,origem:'Painel de Leitos'}]
+                    });
+                    transferenciasEncerradas=correspondentes.length;
+                }else{
+                    transferenciasEncerradas=hsjArquivarTransferenciasAoEncerrarInternacao(
+                        dados,args.pr,args.acao,agora.toISOString(),args.usuario,args.setor,args.leito
+                    );
+                }
                 const rev=Number(dados&&dados._meta&&dados._meta.revision||0)+1;
                 dados._meta={...(dados._meta||{}),revision:rev,previousRevision:rev-1,updatedAt:agora.toISOString(),safeguards:'multiuser-v4',editor:args.usuario||'usuario'};
                 tx.set(ref,JSON.parse(JSON.stringify(dados)));
