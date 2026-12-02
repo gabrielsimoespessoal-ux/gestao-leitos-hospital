@@ -378,6 +378,8 @@
             const idx=list.findIndex(t=>String(t.atendimento)===String(a.atendimento)&&String(t.dataIso||t.data)===String(a.dataIso));
             if(idx<0)throw Error('A transferência não está mais ativa. Atualize o painel.');
             const item=list[idx],matches=[];
+            const destino=String(item.destino||'').trim();
+            if(!destino||/^(?:-|n\/a|não informado|nao informado|a definir|pendente)$/i.test(destino))throw Error('Informe a unidade de destino na solicitação antes de dar baixa na transferência.');
             (state.setoresData||[]).forEach(s=>(s.leitos||[]).forEach(l=>{
               if(l.status==='ocupado'&&String(l.prontuario||'')===String(a.atendimento))matches.push({s,l});
             }));
@@ -397,7 +399,7 @@
             state.movimentacoesHistorico=Array.isArray(state.movimentacoesHistorico)?state.movimentacoesHistorico:[];
             const base=state.basePacientesCadastrados?.[a.atendimento]||{};
             state.movimentacoesHistorico.unshift({data,dataIso:iso,hora:now.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),atendimento:a.atendimento,atendimentoNasc:item.atendimentoNasc||'',paciente:item.paciente,setor:oldSector+' (Leito '+oldBed+')',origem:oldSector,destino:item.destino,perfil:item.perfil||'',acao:'Transferência Externa',contabilizarIndicadores:a.contabilizarIndicadores===true,tipoIndicador:a.tipoIndicador||null,dataDesfecho:data,dataDesfechoObj:iso,dataAdmissaoObj:base.dataAdmissao||iso});
-            if(l&&state.basePacientesCadastrados?.[a.atendimento]){base.statusInternacao='finalizado';base.dataSaida=iso;base.motivoSaida='Transferência Externa'}
+            if(l&&state.basePacientesCadastrados?.[a.atendimento]){base.statusInternacao='finalizado';base.dataSaida=iso;base.motivoSaida='Transferência Externa';base.unidadeDestinoAlta=destino}
             const rev=Number(state._meta?.revision||0);
             state._meta={...(state._meta||{}),revision:rev+1,previousRevision:rev,updatedAt:iso,editor:a.usuario||'usuario',safeguards:'baixa-transferencia-e-leito-atomica'};
             tx.set(ref,state);
@@ -1092,6 +1094,13 @@
         // Saída hospitalar atômica e restrita ao leito selecionado.
         window.executarSaidaLeitoAtomica = async function(argsBrutos) {
             const args = JSON.parse(JSON.stringify(argsBrutos || {}));
+            const ehTransferencia=/^(transferencia externa|alta por transferencia)$/.test(String(args.acao||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()) || String(args.tipoIndicador||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()==='alta por transferencia';
+            if(ehTransferencia){
+                let destino=String(args.unidadeDestino||'').trim();
+                if(!destino)destino=String(window.prompt('Unidade de destino obrigatória para alta por transferência. Informe o nome da unidade:','')||'').trim();
+                if(!destino||/^(?:-|n\/a|não informado|nao informado|a definir|pendente)$/i.test(destino))throw Error('Informe a unidade de destino para concluir a alta por transferência. Nenhum leito foi liberado.');
+                args.unidadeDestino=destino.slice(0,250);
+            }
             const agora = new Date();
             const ref = doc(db, 'hospital', 'dados');
             const stamp = agora.toISOString().replace(/[:.]/g,'-');
@@ -1143,6 +1152,7 @@
                     dados.basePacientesCadastrados[args.pr].motivoSaida=args.acao;
                     dados.basePacientesCadastrados[args.pr].dataSaida=agora.toISOString();
                     dados.basePacientesCadastrados[args.pr].previsaoAlta='';
+                    if(ehTransferencia)dados.basePacientesCadastrados[args.pr].unidadeDestinoAlta=args.unidadeDestino;
                 }
 
                 dados.movimentacoesHistorico=Array.isArray(dados.movimentacoesHistorico)?dados.movimentacoesHistorico:[];
@@ -1153,7 +1163,7 @@
                     atendimentoNasc:'Pront: '+(args.pr||'-')+'<br><small>Nasc: '+(args.nasc||'-')+'</small>',
                     atendimento:args.pr||'-',nascimento:args.nasc||'',paciente:args.nome||'-',
                     setor:args.setor+' (Leito '+args.leito+')',
-                    origem:args.origem||args.setor,destino:args.setor,
+                    origem:ehTransferencia?args.setor:(args.origem||args.setor),destino:ehTransferencia?args.unidadeDestino:args.setor,
                     perfil:(args.perfil||'-')+(args.sexo?' ('+args.sexo+')':''),
                     convenio:args.convenio||'-',acao:args.acao,contabilizarIndicadores:args.contabilizarIndicadores!==false,tipoIndicador:args.tipoIndicador||null,
                     dataDesfecho:dataTxt,dataDesfechoObj:agora.toISOString()
@@ -1167,7 +1177,7 @@
                 tx.set(ref,JSON.parse(JSON.stringify(dados)));
                 tx.set(auditRef,JSON.parse(JSON.stringify({
                     tipo:'saida_leito_atomica',criadoEm:agora.toISOString(),setor:args.setor,leito:args.leito,
-                    prontuario:args.pr,paciente:args.nome,acao:args.acao,reservaPromovida:reservaPromovida,
+                    prontuario:args.pr,paciente:args.nome,acao:args.acao,unidadeDestino:ehTransferencia?args.unidadeDestino:'',reservaPromovida:reservaPromovida,
                     usuario:args.usuario||'usuario',transferenciasEncerradas,revisao:rev
                 })));
                 return {ok:true,reservaPromovida:reservaPromovida,transferenciasEncerradas,revisao:rev};
