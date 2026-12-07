@@ -9,16 +9,17 @@ service cloud.firestore {
     match /solicitacoes_especialidades/{id} {
       allow create: if request.auth == null
         && request.resource.data.keys().hasOnly([
-          'especialidade', 'dataSolicitacao', 'paciente', 'leito',
+          'especialidade', 'tipoAvaliacao', 'dataSolicitacao', 'paciente', 'leito', 'atendimento',
           'setor', 'solicitante', 'funcao', 'motivo',
           'status', 'origem', 'criadoEm'
         ])
         && request.resource.data.keys().hasAll([
-          'especialidade', 'dataSolicitacao', 'paciente', 'leito',
+          'especialidade', 'tipoAvaliacao', 'dataSolicitacao', 'paciente', 'leito', 'atendimento',
           'setor', 'solicitante', 'funcao', 'motivo',
           'status', 'origem', 'criadoEm'
         ])
         && request.resource.data.especialidade == 'Cardiologia'
+        && request.resource.data.tipoAvaliacao in ['ECOTT', 'Avaliação da cardiologia', 'ECOTT + Avaliação da cardiologia']
         && request.resource.data.status == 'Enviada'
         && request.resource.data.origem == 'Formulário público SIGMA'
         && request.resource.data.criadoEm == request.time
@@ -30,6 +31,9 @@ service cloud.firestore {
         && request.resource.data.leito is string
         && request.resource.data.leito.size() >= 1
         && request.resource.data.leito.size() <= 60
+        && request.resource.data.atendimento is string
+        && request.resource.data.atendimento.size() >= 1
+        && request.resource.data.atendimento.size() <= 80
         && request.resource.data.setor is string
         && request.resource.data.setor.size() <= 80
         && request.resource.data.solicitante is string
