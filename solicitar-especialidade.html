@@ -48,6 +48,7 @@ footer{text-align:center;color:#75899a;margin:15px 0;font-size:11px;line-height:
 <label>Data da solicitação <span class="req">*</span><input id="dataSolicitacao" type="date" required></label>
 <label>Nome do paciente <span class="req">*</span><input id="paciente" maxlength="140" minlength="3" required placeholder="Nome completo do paciente"></label>
 <label>Leito <span class="req">*</span><input id="leito" maxlength="60" required placeholder="Ex.: Ala A · 103"></label>
+<label>Número do prontuário / atendimento <span class="req">*</span><input id="atendimento" maxlength="80" minlength="1" required placeholder="Informe o número exatamente como aparece no SIGMA"></label>
 <div><label>Setor *<select id="setor" required><option value="">Selecione o setor</option><option>UTI</option><option>IRMÃ LIBÂNIA</option><option>ALA A</option><option>SHR</option><option>MENTAL MASCULINA</option><option>URGÊNCIA PARTICULAR</option><option>Outro</option></select></label><label id="outro-wrap" hidden style="display:none">Especifique o setor *<input id="outro-setor" maxlength="80" placeholder="Digite o setor" disabled></label></div>
 <label>Nome de quem solicita <span class="req">*</span><input id="solicitante" maxlength="120" minlength="3" required placeholder="Nome completo do solicitante"></label>
 </div>
@@ -57,7 +58,7 @@ footer{text-align:center;color:#75899a;margin:15px 0;font-size:11px;line-height:
 <div class="actions"><button class="primary" type="submit" id="enviar">Enviar solicitação</button><button type="reset" class="secondary">Limpar campos</button><span class="tag">Campos com * obrigatórios</span></div>
 <div id="status" class="status" role="status" aria-live="polite"></div>
 </form>
-</section><footer>Hospital São José · SIGMA — acesso público limitado ao envio de solicitações.<br>O acompanhamento e o histórico ficam disponíveis somente no ambiente interno autorizado.</footer></main>
+</section><footer>Hospital São José · SIGMA — acesso público limitado ao envio de solicitações.<br>O pedido será associado ao leito pelo número do prontuário/atendimento informado. O acompanhamento e o histórico ficam disponíveis somente no ambiente interno autorizado.</footer></main>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import {getFirestore,collection,addDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
@@ -80,9 +81,8 @@ form.addEventListener("submit",async e=>{
  if(!v("leito")||!v("setor")||(v("setor")==="Outro"&&!v("outro-setor"))){status.className="status error";status.textContent="Informe o leito e o setor.";return}
 const tipoAvaliacao=document.querySelector('input[name="tipo-avaliacao"]:checked')?.value;
 if(!["ECOTT","Avaliação da cardiologia","ECOTT + Avaliação da cardiologia"].includes(tipoAvaliacao)){status.textContent="Selecione o tipo de avaliação.";return;}
-const payload={especialidade:v("especialidade"),dataSolicitacao:v("dataSolicitacao"),paciente:v("paciente"),leito:v("leito"),setor:v("setor")==="Outro"?v("outro-setor"):v("setor"),solicitante:v("solicitante"),funcao:v("funcao"),motivo:v("motivo"),status:"Enviada",origem:"Formulário público SIGMA",criadoEm:serverTimestamp()};
+const payload={especialidade:v("especialidade"),tipoAvaliacao,dataSolicitacao:v("dataSolicitacao"),paciente:v("paciente"),leito:v("leito"),atendimento:v("atendimento"),setor:v("setor")==="Outro"?v("outro-setor"):v("setor"),solicitante:v("solicitante"),funcao:v("funcao"),motivo:v("motivo"),status:"Enviada",origem:"Formulário público SIGMA",criadoEm:serverTimestamp()};
  if(payload.motivo.length<8){status.textContent="Descreva melhor o motivo da solicitação.";return}
-  payload.motivo="[Tipo: "+tipoAvaliacao+"] "+payload.motivo;
   if(payload.motivo.length>3000){status.textContent="Reduza o motivo para o limite permitido.";return;}
  button.disabled=true;button.textContent="Registrando...";
  status.className="status";status.textContent="Enviando a solicitação ao banco de dados...";
