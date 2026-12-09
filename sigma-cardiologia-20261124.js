@@ -29,7 +29,7 @@ tab.innerHTML='<div class="page-header"><div><h2>Solicitações de Cardiologia</
 '</div><fieldset style="border:0;padding:0;margin:12px 0"><legend style="font-size:12px;font-weight:700;color:#264b6a;margin-bottom:6px">Tipo de avaliação *</legend><div class="hc-buttons"><label style="display:inline-flex;align-items:center;gap:6px;border:1px solid #b9cede;border-radius:7px;padding:9px 12px;cursor:pointer"><input style="display:inline-block;width:auto;margin:0;accent-color:#087c9d" type="radio" name="hc-tipo" value="ECOTT" required>ECOTT</label><label style="display:inline-flex;align-items:center;gap:6px;border:1px solid #b9cede;border-radius:7px;padding:9px 12px;cursor:pointer"><input style="display:inline-block;width:auto;margin:0;accent-color:#087c9d" type="radio" name="hc-tipo" value="Avaliação da cardiologia" required>Avaliação da cardiologia</label><label style="display:inline-flex;align-items:center;gap:6px;border:1px solid #b9cede;border-radius:7px;padding:9px 12px;cursor:pointer"><input style="display:inline-block;width:auto;margin:0;accent-color:#087c9d" type="radio" name="hc-tipo" value="ECOTT + Avaliação da cardiologia" required>ECOTT + Avaliação da cardiologia</label></div></fieldset><label>Observações / motivo da solicitação *<textarea id="hc-motivo" minlength="8" maxlength="3000" rows="3" required placeholder="Descreva objetivamente o motivo da solicitação"></textarea></label>'+
 '<div class="hc-toolbar"><span class="hc-note">Especialidade: <strong>Cardiologia</strong> · Campos obrigatórios (*)</span><button type="submit" class="btn btn-success" id="hc-submit">Registrar solicitação</button></div><div class="hc-feedback" id="hc-feedback" role="status"></div></form></section>'+
 '<section class="hc-panel"><div class="hc-flex"><div><div class="hc-eyebrow">ACOMPANHAMENTO</div><h3>Solicitações registradas</h3><p id="hc-hint">Consulta restrita ao usuário autenticado.</p></div><div class="hc-buttons"><button class="btn" id="hc-refresh">↻ Atualizar</button><button class="btn" id="hc-csv">Exportar CSV</button></div></div>'+
-'<div id="hc-stats" class="hc-stats"></div>'+
+'<div id="hc-stats" class="hc-stats"></div><p class="hc-feedback" id="hc-list-feedback" role="status" aria-live="polite"></p>'+
 '<div class="hc-filters"><label>Pesquisar <input id="hc-search" type="search" placeholder="Paciente, leito ou solicitante"></label><label>Status <select id="hc-filter-status"><option value="">Todos</option><option>Enviada</option><option>Em avaliação</option><option>Finalizada</option><option>Cancelada</option></select></label><label>De <input id="hc-from" type="date"></label><label>Até <input id="hc-to" type="date"></label></div>'+
 '<div class="hc-scroll"><table><thead><tr><th>Solicitação</th><th>Paciente / Leito</th><th>Solicitante</th><th>Motivo</th><th>Situação</th><th>Ação</th></tr></thead><tbody id="hc-rows"><tr><td colspan="6">Carregando...</td></tr></tbody></table></div>'+
 '<div class="hc-bottom"><span id="hc-count">—</span><button type="button" class="btn" id="hc-more">Carregar mais solicitações</button></div></section>'+
@@ -105,7 +105,7 @@ function render(){
 const visible=shown(),card=rows.filter(x=>x.especialidade==='Cardiologia');
 const stats=[['Carregadas',card.length],['Enviadas',card.filter(x=>x.status==='Enviada').length],['Em avaliação',card.filter(x=>x.status==='Em avaliação').length],['Finalizadas',card.filter(x=>x.status==='Finalizada').length],['Canceladas',card.filter(x=>x.status==='Cancelada').length]];
 $('hc-stats').innerHTML=stats.map(([title,num])=>'<div class="hc-stat">'+esc(title)+'<strong>'+esc(num)+'</strong></div>').join('');
-$('hc-rows').innerHTML=visible.length?visible.map(x=>'<tr><td><strong>'+esc(x.dataSolicitacao||'—')+'</strong><div style="color:#688095">'+esc(fdate(x.criadoEm))+'</div></td><td><strong>'+esc(x.paciente)+'</strong><div>'+esc(x.leito)+' · '+esc(x.setor||'—')+'</div></td><td>'+esc(x.solicitante)+'<div>'+esc(x.funcao||'')+'</div></td><td><strong>'+esc(tipoDe(x))+'</strong><div>'+esc(short(motivoDe(x)))+'</div>'+'</td><td><span class="hc-chip '+(x.status==='Finalizada'?'finalizada':x.status==='Cancelada'?'cancelada':x.status==='Em avaliação'?'avaliacao':'')+'">'+esc(x.status)+'</span></td><td><button type="button" class="btn hc-detail" data-id="'+esc(x.id)+'">Ver / tratar</button></td></tr>').join(''):'<tr><td colspan="6">Nenhuma solicitação encontrada nos filtros atuais.</td></tr>';
+$('hc-rows').innerHTML=visible.length?visible.map(x=>'<tr><td><strong>'+esc(x.dataSolicitacao||'—')+'</strong><div style="color:#688095">'+esc(fdate(x.criadoEm))+'</div></td><td><strong>'+esc(x.paciente)+'</strong><div>'+esc(x.leito)+' · '+esc(x.setor||'—')+'</div></td><td>'+esc(x.solicitante)+'<div>'+esc(x.funcao||'')+'</div></td><td><strong>'+esc(tipoDe(x))+'</strong><div>'+esc(short(motivoDe(x)))+'</div>'+'</td><td><span class="hc-chip '+(x.status==='Finalizada'?'finalizada':x.status==='Cancelada'?'cancelada':x.status==='Em avaliação'?'avaliacao':'')+'">'+esc(x.status)+'</span></td><td><div class="hc-row-actions" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><button type="button" class="btn hc-detail" data-id="'+esc(x.id)+'">Ver / tratar</button>'+(canDelete()?'<button type="button" class="btn hc-delete-inline" style="background:#b32636;color:white;border:1px solid #a51e2d" data-id="'+esc(x.id)+'" '+(deleting?'disabled':'')+'>Excluir</button>':'')+'</div></td></tr>').join(''):'<tr><td colspan="6">Nenhuma solicitação encontrada nos filtros atuais.</td></tr>';
 $('hc-count').textContent='Exibindo '+visible.length+' de '+card.length+' solicitações carregadas'+(more?' (há páginas adicionais)':'')+'.';
 $('hc-more').disabled=loading||!more;
 $('hc-more').style.display=more?'':'none';
@@ -174,26 +174,31 @@ function detail(item){
  [...$('hc-newstatus').options].forEach(option=>{if(option.value)option.disabled=!allowed(item.status,option.value)});
  $('hc-modal').hidden=false;
 }
-$('hc-rows').addEventListener('click',e=>{const id=e.target.closest('button[data-id]')?.dataset.id;if(id){const item=rows.find(x=>x.id===id);if(item)detail(item)}});
+$('hc-rows').addEventListener('click',e=>{
+ const button=e.target.closest('button[data-id]');if(!button||deleting)return;
+ const item=rows.find(x=>x.id===button.dataset.id);if(!item||removedIds.has(item.id))return;
+ if(button.classList.contains('hc-delete-inline')){if(canDelete())deleteRequest(item,'hc-list-feedback');return}
+ if(button.classList.contains('hc-detail'))detail(item);
+});
 $('hc-close').onclick=()=>{if(deleting)return;$('hc-modal').hidden=true;selected=null};
-$('hc-delete').onclick=async()=>{
- if(!canDelete()||!selected||deleting||$('hc-save').disabled)return;
- const item=selected;
+$('hc-delete').onclick=()=>deleteRequest(selected,'hc-deletefeedback');
+async function deleteRequest(item,feedback){
+ if(!canDelete()||!item||deleting||$('hc-save').disabled||removedIds.has(item.id))return;
  const reason=w.prompt('Informe o motivo da exclusão desta solicitação (mínimo de 8 caracteres).','');
  if(reason===null)return;
- if(clean(reason).length<8||clean(reason).length>500){message('Informe um motivo de 8 a 500 caracteres.','hc-deletefeedback');return}
+ if(clean(reason).length<8||clean(reason).length>500){message('Informe um motivo de 8 a 500 caracteres.',feedback);return}
  if(!w.confirm('Excluir somente esta solicitação de cardiologia? O cadastro do paciente e o leito serão mantidos. O registro ficará arquivado na auditoria.'))return;
- deleting=true;$('hc-delete').disabled=true;$('hc-save').disabled=true;$('hc-close').disabled=true;message('Excluindo solicitação...','hc-deletefeedback');
+ deleting=true;$('hc-delete').disabled=true;$('hc-save').disabled=true;$('hc-close').disabled=true;message('Excluindo solicitação...',feedback);render();
  try{
   if(typeof w.hsjCardioDelete!=='function')throw Error('Versão desatualizada. Recarregue o SIGMA.');
   await w.hsjCardioDelete(JSON.stringify({id:item.id,expectedStatus:item.status,reason:clean(reason)}));
   removedIds.add(item.id);rows=rows.filter(x=>x.id!==item.id);
   for(const [k,items] of hearts){const remaining=items.filter(x=>x.id!==item.id);if(remaining.length)hearts.set(k,remaining);else hearts.delete(k)}
-  paintHearts();render();$('hc-modal').hidden=true;selected=null;message('✓ Solicitação excluída e registrada na auditoria.');
+  paintHearts();render();$('hc-modal').hidden=true;selected=null;message('✓ Solicitação excluída e registrada na auditoria.','hc-list-feedback');
   await refresh(true);
- }catch(err){message('Não foi possível excluir: '+String(err.message||err),'hc-deletefeedback')}
- finally{deleting=false;$('hc-delete').disabled=false;$('hc-save').disabled=false;$('hc-close').disabled=false}
-};
+ }catch(err){message('Não foi possível excluir: '+String(err.message||err),feedback)}
+ finally{deleting=false;$('hc-delete').disabled=false;$('hc-save').disabled=false;$('hc-close').disabled=false;render()}
+}
 $('hc-modal').addEventListener('click',e=>{if(e.target===$('hc-modal'))$('hc-close').click()});
 $('hc-change').onsubmit=async e=>{
 e.preventDefault();if(isReadOnly()||!selected||deleting)return;
