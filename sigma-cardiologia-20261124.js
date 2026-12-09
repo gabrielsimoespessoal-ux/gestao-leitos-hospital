@@ -33,7 +33,7 @@ tab.innerHTML='<div class="page-header"><div><h2>Solicitações de Cardiologia</
 '<div class="hc-filters"><label>Pesquisar <input id="hc-search" type="search" placeholder="Paciente, leito ou solicitante"></label><label>Status <select id="hc-filter-status"><option value="">Todos</option><option>Enviada</option><option>Em avaliação</option><option>Finalizada</option><option>Cancelada</option></select></label><label>De <input id="hc-from" type="date"></label><label>Até <input id="hc-to" type="date"></label></div>'+
 '<div class="hc-scroll"><table><thead><tr><th>Solicitação</th><th>Paciente / Leito</th><th>Solicitante</th><th>Motivo</th><th>Situação</th><th>Ação</th></tr></thead><tbody id="hc-rows"><tr><td colspan="6">Carregando...</td></tr></tbody></table></div>'+
 '<div class="hc-bottom"><span id="hc-count">—</span><button type="button" class="btn" id="hc-more">Carregar mais solicitações</button></div></section>'+
-'<div class="hc-modal" id="hc-modal" hidden><section class="hc-dialog" role="dialog" aria-modal="true" aria-label="Detalhes da solicitação"><div class="hc-flex"><h3>Detalhes e histórico</h3><button type="button" id="hc-close" class="btn">Fechar</button></div><div id="hc-details"></div><form id="hc-change"><div class="hc-grid"><label>Novo status <select id="hc-newstatus"><option value="">Selecione o desfecho</option><option>Em avaliação</option><option>Finalizada</option><option>Cancelada</option></select></label><label>Responsável pelo registro *<input id="hc-actor" maxlength="120" placeholder="Nome completo" required></label></div><label>Observações do desfecho <textarea id="hc-note" maxlength="1000" rows="3" placeholder="Justificativa / resposta do cardiologista"></textarea></label><button type="submit" class="btn btn-success" id="hc-save">Gravar atualização</button><p class="hc-feedback" id="hc-changefeedback"></p></form></section></div>';
+'<div class="hc-modal" id="hc-modal" hidden><section class="hc-dialog" role="dialog" aria-modal="true" aria-label="Detalhes da solicitação"><div class="hc-flex"><h3>Detalhes e histórico</h3><button type="button" id="hc-close" class="btn">Fechar</button></div><div id="hc-details"></div><form id="hc-change"><div class="hc-grid"><label>Novo status <select id="hc-newstatus"><option value="">Selecione o desfecho</option><option>Em avaliação</option><option>Finalizada</option><option>Cancelada</option></select></label><label>Responsável pelo registro *<input id="hc-actor" maxlength="120" placeholder="Nome completo" required></label></div><label>Observações do desfecho <textarea id="hc-note" maxlength="1000" rows="3" placeholder="Justificativa / resposta do cardiologista"></textarea></label><button type="submit" class="btn btn-success" id="hc-save">Gravar atualização</button><p class="hc-feedback" id="hc-changefeedback"></p></form><div id="hc-delete-area" style="margin-top:18px;padding-top:14px;border-top:1px solid #e3ebf1" hidden><button type="button" class="btn" id="hc-delete" style="background:#b32636;color:white;border:1px solid #a51e2d">Excluir solicitação</button><p style="margin-top:8px">Remove somente esta solicitação. O registro original permanece na auditoria restrita.</p><p id="hc-deletefeedback" class="hc-feedback" role="status"></p></div></section></div>';
 d.querySelector('.main-container').appendChild(tab);
 const navItem=d.createElement('div');navItem.className='nav-item';navItem.innerHTML='<span class="hsj-sigma-nav-icon" aria-hidden="true">♡</span> Cardiologia';navItem.setAttribute('role','button');navItem.tabIndex=0;navItem.setAttribute('aria-label','Solicitações de Cardiologia');
 const insertBefore=[...nav.querySelectorAll('.nav-item')].find(e=>(e.getAttribute('onclick')||'').includes("'plantao'"));
@@ -55,7 +55,8 @@ const dbValue=value=>{
 };
 
 const PAGE=120;
-let rows=[],cursor=null,more=true,loading=false,selected=null,lastUpdated=0;
+let rows=[],cursor=null,more=true,loading=false,selected=null,lastUpdated=0,deleting=false;
+const removedIds=new Set();
 const today=()=>{const z=new Date();return new Date(z.getTime()-z.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 $('hc-data').value=today();
 const sectorGet=$;
@@ -65,6 +66,7 @@ sectorGet("hc-setor").addEventListener("change",syncSector);sectorForm.addEventL
 
 const message=(t,target='hc-feedback')=>{$(target).textContent=t};
 const isReadOnly=()=>!w.hsjAuthReady||!['Administrador','Operador'].includes(w.usuarioAtual?.perfil);
+const canDelete=()=>!isReadOnly()&&w.usuarioAtual?.perfil==='Administrador';
 const norm=x=>clean(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
 const groups=['UTI','IRMÃ LIBÂNIA','ALA A','SHR','MENTAL MASCULINA','URGÊNCIA PARTICULAR','Outro'];
 const groupFor=s=>{const n=norm(s.nome);return n.includes('UTI')?'UTI':n.includes('LIBANIA')?'IRMÃ LIBÂNIA':n==='ALA A'?'ALA A':n.includes('SHR')||n.includes('ALCOOL')?'SHR':n.includes('MENTAL')&&n.includes('MASCULINA')?'MENTAL MASCULINA':n.includes('URGENCIA PARTICULAR')?'URGÊNCIA PARTICULAR':'Outro'};
@@ -120,7 +122,7 @@ async function refresh(reset=false){
   if(cursor)constraints.push(startAfter(cursor));
   const snap=await getDocs(query(coll,...constraints));
   if(snap.metadata?.fromCache)throw Error('Consulta sem confirmação do servidor. Confira a conexão.');
-  const received=snap.docs.map(x=>({id:x.id,...x.data()}));
+  const received=snap.docs.map(x=>({id:x.id,...x.data()})).filter(x=>!removedIds.has(x.id));
   const prev=new Map(rows.map(x=>[x.id,x]));received.forEach(x=>prev.set(x.id,x));
   rows=[...prev.values()].sort((a,b)=>{
     const time=x=>x.criadoEm?.toMillis?.()||new Date(x.criadoEm||0).getTime()||0;
@@ -157,7 +159,9 @@ try{
 finally{btn.disabled=false}
 };
 function detail(item){
+ if(deleting||removedIds.has(item.id))return;
  selected=item;
+ $('hc-delete-area').hidden=!canDelete();$('hc-delete').disabled=false;message('', 'hc-deletefeedback');
  $('hc-details').innerHTML='<div class="hc-detailgrid">'+[
  ['Protocolo',item.id],['Paciente',item.paciente],['Leito / referência',item.leito],['Setor',item.setor||'—'],['Tipo de avaliação',tipoDe(item)],['Solicitante',item.solicitante],['Função',item.funcao||'—'],
  ['Solicitado em',item.dataSolicitacao],['Situação',item.status],['Criado em',fdate(item.criadoEm)],['Origem',item.origem||'—']
@@ -171,22 +175,40 @@ function detail(item){
  $('hc-modal').hidden=false;
 }
 $('hc-rows').addEventListener('click',e=>{const id=e.target.closest('button[data-id]')?.dataset.id;if(id){const item=rows.find(x=>x.id===id);if(item)detail(item)}});
-$('hc-close').onclick=()=>{$('hc-modal').hidden=true;selected=null};
+$('hc-close').onclick=()=>{if(deleting)return;$('hc-modal').hidden=true;selected=null};
+$('hc-delete').onclick=async()=>{
+ if(!canDelete()||!selected||deleting||$('hc-save').disabled)return;
+ const item=selected;
+ const reason=w.prompt('Informe o motivo da exclusão desta solicitação (mínimo de 8 caracteres).','');
+ if(reason===null)return;
+ if(clean(reason).length<8||clean(reason).length>500){message('Informe um motivo de 8 a 500 caracteres.','hc-deletefeedback');return}
+ if(!w.confirm('Excluir somente esta solicitação de cardiologia? O cadastro do paciente e o leito serão mantidos. O registro ficará arquivado na auditoria.'))return;
+ deleting=true;$('hc-delete').disabled=true;$('hc-save').disabled=true;$('hc-close').disabled=true;message('Excluindo solicitação...','hc-deletefeedback');
+ try{
+  if(typeof w.hsjCardioDelete!=='function')throw Error('Versão desatualizada. Recarregue o SIGMA.');
+  await w.hsjCardioDelete(JSON.stringify({id:item.id,expectedStatus:item.status,reason:clean(reason)}));
+  removedIds.add(item.id);rows=rows.filter(x=>x.id!==item.id);
+  for(const [k,items] of hearts){const remaining=items.filter(x=>x.id!==item.id);if(remaining.length)hearts.set(k,remaining);else hearts.delete(k)}
+  paintHearts();render();$('hc-modal').hidden=true;selected=null;message('✓ Solicitação excluída e registrada na auditoria.');
+  await refresh(true);
+ }catch(err){message('Não foi possível excluir: '+String(err.message||err),'hc-deletefeedback')}
+ finally{deleting=false;$('hc-delete').disabled=false;$('hc-save').disabled=false;$('hc-close').disabled=false}
+};
 $('hc-modal').addEventListener('click',e=>{if(e.target===$('hc-modal'))$('hc-close').click()});
 $('hc-change').onsubmit=async e=>{
-e.preventDefault();if(isReadOnly()||!selected)return;
+e.preventDefault();if(isReadOnly()||!selected||deleting)return;
 const id=selected.id,to=$('hc-newstatus').value,actor=clean($('hc-actor').value),note=clean($('hc-note').value);
 if(!allowed(selected.status,to)){message('Selecione uma transição válida.','hc-changefeedback');return}
 if(actor.length<3){message('Informe o nome completo do responsável.','hc-changefeedback');return}
 if(['Finalizada','Cancelada'].includes(to)&&note.length<8){message('Registre uma justificativa de pelo menos 8 caracteres para o desfecho.','hc-changefeedback');return}
-const button=$('hc-save');button.disabled=true;
+const button=$('hc-save');button.disabled=true;$('hc-delete').disabled=true;
 try{
  const ref=doc(w.db,'solicitacoes_especialidades',id);
  if(typeof w.hsjCardioFinish!=='function')throw Error('Versão desatualizada. Recarregue o SIGMA.');
  await w.hsjCardioFinish(JSON.stringify({id,to,actor,note}));
  $('hc-modal').hidden=true;selected=null;message('✓ Atualização confirmada no servidor.');await refresh(true);
 }catch(err){message('Falha no registro do desfecho: '+String(err.message||err),'hc-changefeedback')}
-finally{button.disabled=false}
+finally{button.disabled=false;$('hc-delete').disabled=false}
 };
 const csvCell=value=>{let str=String(value??'');if(/^[=+\-@\t\r]/.test(str))str="'"+str;return '"'+str.replace(/"/g,'""')+'"';};
 function exportRows(){return shown().map(x=>[x.id,x.dataSolicitacao,fdate(x.criadoEm),x.paciente,x.leito,x.setor,x.solicitante,x.funcao,tipoDe(x),motivoDe(x),x.status,x.ultimoResponsavel||'',x.ultimaObservacao||'',fdate(x.atualizadoEm),JSON.stringify(x.historico||[])]);}
@@ -227,6 +249,7 @@ function subscribe(){
  if(unsubscribe)return;
  unsubscribe=w.firebaseModules.onSnapshot(query(coll,w.firebaseModules.orderBy('criadoEm','desc')),snap=>{
   if(snap.metadata?.fromCache)return;
+  const removed=snap.docChanges().filter(x=>x.type==='removed').map(x=>x.doc.id);if(removed.length){removed.forEach(id=>removedIds.add(id));rows=rows.filter(x=>!removedIds.has(x.id));render()}
   hearts.clear();snap.docs.forEach(x=>{const item={id:x.id,...x.data()};if(item.especialidade!=='Cardiologia'||!['Enviada','Em avaliação'].includes(item.status)||!item.atendimento)return;const k=clean(item.atendimento);if(!hearts.has(k))hearts.set(k,[]);hearts.get(k).push(item)});paintHearts();
  },()=>{unsubscribe=null;hearts.clear();paintHearts();message('Não foi possível sincronizar as pendências de Cardiologia.')});
 }
