@@ -110,6 +110,25 @@
         };
 
 
+        // Exclusão exclusiva de solicitação de cardiologia, com arquivo de auditoria.
+        window.hsjCardioDelete = async function(json) {
+          if(!window.hsjAuthReady || auth.currentUser?.uid !== '1ryCbJM0KvNSRCaPbzgGM4gcM7v2' || window.usuarioAtual?.perfil !== 'Administrador') throw Error('Somente o administrador pode excluir solicitações.');
+          const {id,expectedStatus,reason}=JSON.parse(json);
+          const actor=String(window.usuarioAtual?.nome||window.usuarioAtual?.usuario||auth.currentUser.email||'Administrador').trim();
+          const motivo=String(reason||'').trim();
+          if(typeof id!=='string'||!id||id.length>200||id.includes('/')||motivo.length<8||motivo.length>500)throw Error('Informe o motivo da exclusão (8 a 500 caracteres).');
+          const ref=doc(db,'solicitacoes_especialidades',id),archive=doc(db,'cardio_exclusoes_auditoria',id);
+          await runTransaction(db,async tx=>{
+            const snap=await tx.get(ref),old=await tx.get(archive);
+            if(!snap.exists())throw Error('Solicitação não encontrada. Atualize a lista.');
+            if(old.exists())throw Error('Já existe registro de auditoria para esta solicitação.');
+            const cur=snap.data();
+            if(cur.especialidade!=='Cardiologia'||cur.status!==expectedStatus)throw Error('Solicitação alterada. Atualize e confira antes de excluir.');
+            tx.set(archive,{solicitacaoId:id,registroOriginal:cur,excluidoEm:serverTimestamp(),excluidoPor:actor,uid:auth.currentUser.uid,motivo});
+            tx.delete(ref);
+          });
+        };
+
         // Arquivo imutável de históricos. O documento central guarda apenas os
         // registros recentes; movimentos antigos são recuperados para indicadores.
         const hsjArquivoCache = new Map();
