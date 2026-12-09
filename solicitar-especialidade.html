@@ -37,20 +37,21 @@ footer{text-align:center;color:#75899a;margin:15px 0;font-size:11px;line-height:
 <body>
 <header><img src="./sigma-mark.svg" alt="SIGMA"><div><strong>SIGMA · Hospital São José</strong><small>Núcleo Interno de Regulação · Solicitações de Especialidades</small></div></header>
 <main><section class="card">
-<span class="eyebrow">Formulário externo · acesso institucional</span>
+<span class="eyebrow">Formulário externo · acesso institucional autenticado</span>
 <h1>Solicitação de avaliação cardiológica</h1>
 <p>Selecione o setor e o paciente diretamente da lista atual de leitos ocupados. A identificação exibida nesta página é limitada às iniciais e ao número do leito.</p>
 <div class="notice"><strong>Atenção:</strong> este formulário não substitui comunicação imediata em casos urgentes. Em situações críticas, acione a equipe pelos fluxos assistenciais habituais.</div>
 <form id="form" autocomplete="off">
 <div class="grid">
-<label>Código institucional <span class="req">*</span><input id="accessCode" type="password" required autocomplete="off" placeholder="Código fornecido pela instituição"></label>
+<label>E-mail institucional <span class="req">*</span><input id="email" type="email" required autocomplete="username" placeholder="E-mail cadastrado no Firebase"></label>
+<label>Senha do formulário <span class="req">*</span><input id="accessCode" type="password" required autocomplete="current-password" placeholder="Senha cadastrada no Firebase"></label>
 <label>Data da solicitação <span class="req">*</span><input id="dataSolicitacao" type="date" required></label>
 </div>
-<div class="actions" style="margin-top:0"><button class="secondary" type="button" id="carregar">Carregar / atualizar pacientes</button><span class="tag">Lista restrita por código</span></div>
+<div class="actions" style="margin-top:0"><button class="secondary" type="button" id="carregar">Carregar / atualizar pacientes</button><span class="tag">Acesso institucional restrito</span></div>
 <h2>1. Selecione o setor</h2>
-<label>Setor <span class="req">*</span><select id="setor" required disabled><option value="">Informe o código e carregue a lista</option></select></label>
+<label>Setor <span class="req">*</span><select id="setor" required disabled><option value="">Entre com e-mail e senha</option></select></label>
 <label>Buscar paciente por iniciais ou leito<input id="busca" type="search" placeholder="Ex.: M. S. ou 12" disabled></label>
-<div id="lista" class="patient-empty" aria-live="polite">A lista de pacientes será exibida após validar o código institucional.</div>
+<div id="lista" class="patient-empty" aria-live="polite">A lista de pacientes será exibida após autenticação institucional.</div>
 <input id="selectionId" type="hidden" required>
 <div id="selecionado" class="tag" style="display:none;margin:0 0 15px"></div>
 <h2>2. Dados da solicitação</h2>
@@ -70,71 +71,66 @@ footer{text-align:center;color:#75899a;margin:15px 0;font-size:11px;line-height:
 <div class="actions"><button class="primary" type="submit" id="enviar">Enviar solicitação</button><button class="secondary" type="reset">Limpar formulário</button></div>
 <div id="status" class="status" role="status" aria-live="polite"></div>
 </form></section>
-<footer>Hospital São José · SIGMA. A página permite apenas selecionar paciente/leito e enviar solicitação; não oferece acesso às demais funções do sistema.</footer></main>
+<footer>Hospital São José · SIGMA. A lista depende da sincronização do painel administrativo do NIR. A página permite apenas selecionar paciente/leito e enviar solicitação; não oferece acesso às demais funções do sistema.</footer></main>
 <script type="module">
-const API="https://southamerica-east1-hospitalsaojose-7819b.cloudfunctions.net/sigmaCardioPublic";
-const $=id=>document.getElementById(id);
-const form=$("form"),status=$("status"),sendButton=$("enviar"),loadButton=$("carregar");
-let patients=[],loadedCode="";
-const today=()=>{const d=new Date(),local=new Date(d.getTime()-d.getTimezoneOffset()*60000);return local.toISOString().slice(0,10)};
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+import {initializeAuth,inMemoryPersistence,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import {getFirestore,doc,collection,getDocFromServer,setDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+const app=initializeApp({
+            apiKey: "AIzaSyDU2o6d_p_gyEhekS_tt1SJlwsKl5wTqgM",
+            authDomain: "hospitalsaojose-7819b.firebaseapp.com",
+            projectId: "hospitalsaojose-7819b",
+            storageBucket: "hospitalsaojose-7819b.firebasestorage.app",
+            messagingSenderId: "559023248256",
+            appId: "1:559023248256:web:42fd92df5516c368ed2765",
+            measurementId: "G-NX7M01F07D"
+        },"sigma-cardio-solicitante"),auth=initializeAuth(app,{persistence:inMemoryPersistence}),db=getFirestore(app);
+const UID="Y6GJpmY27RPJ0xQ6AOoCbHXCiql2";
+const $=id=>document.getElementById(id),form=$("form"),status=$("status"),sendButton=$("enviar"),loadButton=$("carregar");
+let patients=[],loaded=false,busy=false,receiptTimer=null;
+const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 $("dataSolicitacao").value=today();
-function message(text,kind=""){status.textContent=text;status.className="status "+kind}
+function message(t,k=""){status.textContent=t;status.className="status "+k}
 function resetSelection(){ $("selectionId").value="";$("selecionado").style.display="none";$("selecionado").textContent="";document.querySelectorAll(".patient.selected").forEach(x=>x.classList.remove("selected"))}
+function clearPatients(){patients=[];loaded=false;$("setor").disabled=true;$("busca").disabled=true;$("setor").replaceChildren(new Option("Carregue a lista de pacientes",""));$("lista").className="patient-empty";$("lista").textContent="Entre com e-mail e senha e carregue a lista.";resetSelection()}
 function renderPatients(){
- const sector=$("setor").value,query=$("busca").value.trim().toLocaleLowerCase("pt-BR");
- const visible=patients.filter(p=>p.setor===sector&&(!query||(p.iniciais+" "+p.leito).toLocaleLowerCase("pt-BR").includes(query)));
- const list=$("lista");list.replaceChildren();resetSelection();
- if(!sector){list.className="patient-empty";list.textContent="Selecione um setor para visualizar os leitos ocupados.";return}
- if(!visible.length){list.className="patient-empty";list.textContent="Nenhum leito ocupado corresponde ao filtro neste setor.";return}
+ const sector=$("setor").value,q=$("busca").value.trim().toLocaleLowerCase("pt-BR"),list=$("lista");list.replaceChildren();resetSelection();
+ const visible=patients.filter(p=>p.setor===sector&&(!q||(p.iniciais+" "+p.leito).toLocaleLowerCase("pt-BR").includes(q)));
+ if(!sector||!visible.length){list.className="patient-empty";list.textContent=sector?"Nenhum leito corresponde ao filtro.":"Selecione um setor para visualizar os leitos ocupados.";return}
  list.className="patient-list";
- for(const p of visible){
-  const b=document.createElement("button");b.type="button";b.className="patient";
-  const strong=document.createElement("strong");strong.textContent=p.iniciais;
-  const small=document.createElement("small");small.textContent="Leito "+p.leito;
-  b.append(strong,small);
-  b.addEventListener("click",()=>{resetSelection();b.classList.add("selected");$("selectionId").value=p.selectionId;$("selecionado").textContent="Selecionado: "+p.iniciais+" · Leito "+p.leito+" · "+p.setor;$("selecionado").style.display="inline-block"});
-  list.append(b);
- }
+ for(const p of visible){const b=document.createElement("button");b.type="button";b.className="patient";const title=document.createElement("strong"),small=document.createElement("small");title.textContent=p.iniciais;small.textContent="Leito "+p.leito;b.append(title,small);b.onclick=()=>{resetSelection();b.classList.add("selected");$("selectionId").value=p.selectionId;$("selecionado").textContent="Selecionado: "+p.iniciais+" · Leito "+p.leito+" · "+p.setor;$("selecionado").style.display="inline-block"};list.append(b)}
 }
-async function api(payload){
- const response=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),cache:"no-store"});
- const data=await response.json().catch(()=>({error:"Resposta inválida do servidor."}));
- if(!response.ok)throw new Error(data.error||"Não foi possível concluir a operação.");
- return data;
+function explanation(e){const c=e?.code||"";if(c.startsWith("auth/"))return "Não foi possível autenticar. Confira o e-mail e a senha cadastrados para cardiologia.";if(c==="permission-denied")return "Lista não autorizada ou desatualizada. Peça ao NIR para manter o painel SIGMA conectado e confira as regras do Firestore.";return e?.message||"Não foi possível conectar ao SIGMA."}
+function lock(v){busy=v;loadButton.disabled=v;sendButton.disabled=v;$("email").disabled=v;$("accessCode").disabled=v;}
+loadButton.onclick=async()=>{
+ if(busy)return;clearPatients();if(!$("email").reportValidity()||!$("accessCode").reportValidity())return;
+ lock(true);message("Autenticando e consultando leitos...");
+ try{
+  if(!auth.currentUser||auth.currentUser.email?.toLowerCase()!==$("email").value.trim().toLowerCase())await signInWithEmailAndPassword(auth,$("email").value.trim(),$("accessCode").value);
+  if(auth.currentUser?.uid!==UID){await signOut(auth);throw Error("Conta sem autorização para este formulário.")}
+  const snap=await getDocFromServer(doc(db,"cardio_diretorio","atual"));
+  if(!snap.exists())throw Error("Lista ainda não publicada pelo NIR. Abra o SIGMA administrativo.");
+  const d=snap.data();patients=Object.entries(d.entries||{}).map(([selectionId,p])=>({...p,selectionId})).sort((a,b)=>a.setor.localeCompare(b.setor,"pt-BR")||a.leito.localeCompare(b.leito,"pt-BR",{numeric:true}));
+  loaded=true;const select=$("setor");select.replaceChildren(new Option("Selecione o setor",""));[...new Set(patients.map(p=>p.setor))].forEach(s=>select.add(new Option(s,s)));select.disabled=false;$("busca").disabled=false;$("busca").value="";renderPatients();message(patients.length+" leito(s) disponível(is).","success");
+ }catch(e){clearPatients();message(explanation(e),"error")}finally{lock(false)}
+};
+$("setor").onchange=renderPatients;$("busca").oninput=renderPatients;
+for(const id of ["email","accessCode"])$(id).addEventListener("input",()=>{clearPatients();signOut(auth).catch(()=>{});});
+form.addEventListener("reset",e=>{if(busy){e.preventDefault();return}clearTimeout(receiptTimer);setTimeout(()=>{$("dataSolicitacao").value=today();clearPatients();signOut(auth).catch(()=>{});message("")},0)});
+function watchReceipt(id,attempt=0){
+ if(auth.currentUser?.uid!==UID)return;
+ getDocFromServer(doc(db,"cardio_recibos",id)).then(s=>{if(s.exists()){const r=s.data();message(r.mensagem+" Protocolo: "+id+".",r.status==="integrada"?"success":"error");return}again()}).catch(again);
+ function again(){if(attempt<30)receiptTimer=setTimeout(()=>watchReceipt(id,attempt+1),3000)}
 }
-loadButton.addEventListener("click",async()=>{
- const code=$("accessCode").value.trim();if(!code){message("Informe o código institucional.","error");$("accessCode").focus();return}
- loadButton.disabled=true;loadButton.textContent="Carregando...";message("Consultando a lista atual de leitos...");
- try{
-  const data=await api({action:"list",accessCode:code});
-  patients=Array.isArray(data.pacientes)?data.pacientes:[];
-  loadedCode=code;
-  const select=$("setor");select.replaceChildren(new Option("Selecione o setor",""));
-  (data.setores||[]).forEach(name=>select.add(new Option(name,name)));
-  select.disabled=false;$("busca").disabled=false;$("busca").value="";
-  renderPatients();
-  message(patients.length+" leito(s) ocupado(s) disponível(is) para seleção.","success");
- }catch(err){patients=[];loadedCode="";$("setor").disabled=true;$("busca").disabled=true;$("lista").className="patient-empty";$("lista").textContent="Não foi possível carregar os pacientes.";message(err.message,"error")}
- finally{loadButton.disabled=false;loadButton.textContent="Carregar / atualizar pacientes"}
-});
-$("setor").addEventListener("change",renderPatients);$("busca").addEventListener("input",renderPatients);
-$("accessCode").addEventListener("input",()=>{if($("accessCode").value.trim()!==loadedCode){patients=[];loadedCode="";$("setor").disabled=true;$("busca").disabled=true;$("setor").replaceChildren(new Option("Carregue a lista novamente",""));$("lista").className="patient-empty";$("lista").textContent="Carregue novamente a lista após alterar o código.";resetSelection()}});
-form.addEventListener("reset",()=>{setTimeout(()=>{$("dataSolicitacao").value=today();patients=[];loadedCode="";$("setor").disabled=true;$("busca").disabled=true;$("setor").replaceChildren(new Option("Informe o código e carregue a lista",""));$("lista").className="patient-empty";$("lista").textContent="A lista de pacientes será exibida após validar o código institucional.";resetSelection();message("")},0)});
-form.addEventListener("submit",async e=>{
- e.preventDefault();if(sendButton.disabled)return;
- if($("website").value)return;
- if(!form.reportValidity())return;
- if(!loadedCode||loadedCode!==$("accessCode").value.trim()){message("Carregue novamente a lista de pacientes usando o código institucional.","error");return}
- if(!$("selectionId").value){message("Selecione o paciente clicando no cartão correspondente ao leito.","error");return}
- const tipo=document.querySelector('input[name="tipo"]:checked')?.value;
- if(!tipo){message("Selecione o tipo de avaliação.","error");return}
- const request={selectionId:$("selectionId").value,dataSolicitacao:$("dataSolicitacao").value,solicitante:$("solicitante").value.trim(),funcao:$("funcao").value.trim(),tipoAvaliacao:tipo,motivo:$("motivo").value.trim()};
- sendButton.disabled=true;sendButton.textContent="Enviando...";message("Enviando solicitação ao SIGMA...");
- try{
-  const result=await api({action:"submit",accessCode:loadedCode,request});
-  form.reset();message("Solicitação registrada. Protocolo: "+result.protocolo+".","success");
- }catch(err){message(err.message+" Atualize a lista e tente novamente, se necessário.","error")}
- finally{sendButton.disabled=false;sendButton.textContent="Enviar solicitação"}
-});
+form.onsubmit=async e=>{
+ e.preventDefault();if(busy||$("website").value||!form.reportValidity())return;
+ if(!loaded||auth.currentUser?.uid!==UID||!$("selectionId").value){message("Carregue a lista e selecione o paciente.","error");return}
+ const tipo=document.querySelector('input[name="tipo"]:checked')?.value;if(!tipo)return;
+ const ref=doc(collection(db,"cardio_fila"));
+ const p={uid:UID,selectionId:$("selectionId").value,dataSolicitacao:$("dataSolicitacao").value,solicitante:$("solicitante").value.trim(),funcao:$("funcao").value.trim(),tipoAvaliacao:tipo,motivo:$("motivo").value.trim(),status:"pendente",criadoEm:serverTimestamp()};
+ lock(true);message("Enviando solicitação...");
+ try{await setDoc(ref,p);clearPatients();$("motivo").value="";document.querySelectorAll('input[name="tipo"]').forEach(x=>x.checked=false);message("Pedido recebido; aguardando validação pelo painel NIR. Protocolo: "+ref.id+".","success");clearTimeout(receiptTimer);watchReceipt(ref.id)}
+ catch(e){message(explanation(e)+" Atualize a lista antes de tentar novamente.","error")}finally{lock(false)}
+};
 </script>
 </body></html>
