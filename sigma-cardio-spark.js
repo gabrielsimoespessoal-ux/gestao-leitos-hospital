@@ -14,20 +14,23 @@ function occupied(data){
 }
 const key=b=>JSON.stringify([b.setor,b.leito,b.paciente,b.atendimento]);
 const revision=d=>d?._meta?.revision??0;
-let subscriptions=[],timer=null,job=null,lastSync=0,pending=new Set(),processing=false,active=false,retry=null;
+const signature=(entries,fields)=>JSON.stringify(Object.keys(entries||{}).sort().map(id=>[id,...fields.map(f=>entries[id][f])]));
+let subscriptions=[],timer=null,job=null,lastSync=0,lastAttempt=0,dirty=false,pending=new Set(),processing=false,active=false,retry=null;
 function status(msg,err=false){window.hsjCardioSparkStatus={mensagem:msg,erro:err};const el=document.getElementById('hsj-cardio-spark-status');if(el){el.textContent=msg;el.style.color=err?'#a52c35':'#176a50'}}
 function badge(){const tab=document.getElementById('cardiologia');if(!tab||document.getElementById('hsj-cardio-spark-status'))return;const e=document.createElement('p');e.id='hsj-cardio-spark-status';e.setAttribute('role','status');e.style.cssText='padding:10px 12px;background:#eef7fb;border-radius:8px;font-size:13px';tab.insertBefore(e,tab.firstChild);status(window.hsjCardioSparkStatus?.mensagem||'Integração externa: inicializando...',window.hsjCardioSparkStatus?.erro);}
 async function sync(){
- if(!active||job)return job;
+ if(!active)return;
+ if(job){dirty=true;return job;}
+ lastAttempt=Date.now();dirty=false;
  job=runTransaction(db,async tx=>{
   const live=await tx.get(hospital),old=await tx.get(mapping),pub=await tx.get(directory);
   if(!live.exists())throw Error('Base de leitos indisponível');
   const data=live.data(),beds=occupied(data),prior=old.data()?.entries||{},existing=new Map(Object.entries(prior).map(([id,b])=>[key(b),id]));
   const entries={},publicEntries={};
   for(const b of beds){const id=existing.get(key(b))||crypto.randomUUID();entries[id]=b;publicEntries[id]={setor:b.setor,leito:b.leito,iniciais:initials(b.paciente)}}
-  const p=pub.data(),changed=JSON.stringify(prior)!==JSON.stringify(entries)||JSON.stringify(p?.entries||{})!==JSON.stringify(publicEntries)||p?.revision!==revision(data);
+  const p=pub.data(),privateChanged=signature(prior,['setor','leito','paciente','atendimento'])!==signature(entries,['setor','leito','paciente','atendimento']),changed=privateChanged||signature(p?.entries,['setor','leito','iniciais'])!==signature(publicEntries,['setor','leito','iniciais'])||p?.revision!==revision(data);
   if(changed||!p?.updatedAt||Date.now()-p.updatedAt.toMillis()>120000){
-   if(changed||!old.exists())tx.set(mapping,{entries});
+   if(privateChanged||!old.exists())tx.set(mapping,{entries});
    tx.set(directory,{entries:publicEntries,revision:revision(data),updatedAt:serverTimestamp()});
   }
  }).then(()=>{lastSync=Date.now();status('Integração externa: lista de leitos sincronizada.');}).catch(()=>status('Integração externa: sincronização indisponível. Confira conexão e regras do Firestore.',true)).finally(()=>{job=null});
@@ -59,6 +62,6 @@ onAuthStateChanged(auth,user=>{
  stop();if(user?.uid!==ADMIN)return;active=true;
  subscriptions.push(onSnapshot(hospital,{includeMetadataChanges:true},s=>{if(s.exists()&&!s.metadata.fromCache&&!s.metadata.hasPendingWrites)sync()},()=>status('Integração externa: base indisponível.',true)));
  subscriptions.push(onSnapshot(query(collection(db,'cardio_fila'),where('status','==','pendente'),limit(50)),{includeMetadataChanges:true},s=>{if(s.metadata.fromCache)return;s.docs.forEach(d=>pending.add(d.id));drain()},()=>status('Integração externa: fila indisponível.',true)));
- timer=setInterval(()=>{badge();if(Date.now()-lastSync>120000)sync();drain()},5000);
+ timer=setInterval(()=>{badge();if((dirty&&Date.now()-lastAttempt>5000)||(Date.now()-lastSync>120000&&Date.now()-lastAttempt>30000))sync();drain()},5000);
  sync();
 });
