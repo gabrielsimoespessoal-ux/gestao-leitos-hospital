@@ -64,10 +64,10 @@
             window.hsjFirebaseIniciarDados();
         }
         onAuthStateChanged(auth, usuario => {
-            window.hsjAuthReady = !!usuario;
-            if (!usuario) {
+            window.hsjAuthReady = usuario?.uid === "1ryCbJM0KvNSRCaPbzgGM4gcM7v2";
+            if (!window.hsjAuthReady) {
                 hsjLoginFirebaseInicializado = false;
-                hsjMostrarLoginFirebase('Entre com a conta autorizada para consultar e movimentar os leitos.');
+                hsjMostrarLoginFirebase(usuario ? 'Esta conta não possui acesso administrativo aos leitos.' : 'Entre com a conta autorizada para consultar e movimentar os leitos.');
                 return;
             }
             const tela = document.getElementById('hsj-login-firebase');
@@ -4467,5 +4467,6 @@
             aplicarPermissoesInterface();
         };
     </script>
+<script type="module" src="./sigma-cardio-spark.js?v=20261209-01"></script>
 </body>
 </html>
