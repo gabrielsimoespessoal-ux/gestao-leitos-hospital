@@ -44,10 +44,10 @@ footer{text-align:center;color:#75899a;margin:15px 0;font-size:11px;line-height:
 <form id="form" autocomplete="off">
 <div class="grid">
 <label>E-mail institucional <span class="req">*</span><input id="email" type="email" required autocomplete="username" placeholder="E-mail cadastrado no Firebase"></label>
-<label>Senha do formulário <span class="req">*</span><input id="accessCode" type="password" required autocomplete="current-password" placeholder="Senha cadastrada no Firebase"></label>
+<label>Senha do formulário <span class="req">*</span><input id="accessCode" type="password" required autocomplete="current-password" placeholder="Senha cadastrada no Firebase"><span style="display:flex;align-items:center;gap:6px;margin-top:7px;font-weight:400"><input id="showPassword" type="checkbox" style="display:inline-block;width:auto;margin:0"> Mostrar senha</span></label>
 <label>Data da solicitação <span class="req">*</span><input id="dataSolicitacao" type="date" required></label>
 </div>
-<div class="actions" style="margin-top:0"><button class="secondary" type="button" id="carregar">Carregar / atualizar pacientes</button><span class="tag">Acesso institucional restrito</span></div>
+<div class="actions" style="margin-top:0"><button class="secondary" type="button" id="carregar">Carregar / atualizar pacientes</button><span class="tag">Acesso institucional restrito</span><button class="secondary" type="button" id="resetPassword">Esqueci a senha</button></div><div id="loginStatus" class="status" role="status" aria-live="polite"></div>
 <h2>1. Selecione o setor</h2>
 <label>Setor <span class="req">*</span><select id="setor" required disabled><option value="">Entre com e-mail e senha</option></select></label>
 <label>Buscar paciente por iniciais ou leito<input id="busca" type="search" placeholder="Ex.: M. S. ou 12" disabled></label>
@@ -74,7 +74,7 @@ footer{text-align:center;color:#75899a;margin:15px 0;font-size:11px;line-height:
 <footer>Hospital São José · SIGMA. A lista depende da sincronização do painel administrativo do NIR. A página permite apenas selecionar paciente/leito e enviar solicitação; não oferece acesso às demais funções do sistema.</footer></main>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import {initializeAuth,inMemoryPersistence,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import {initializeAuth,inMemoryPersistence,signInWithEmailAndPassword,signOut,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import {getFirestore,doc,collection,getDocFromServer,setDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 const app=initializeApp({
             apiKey: "AIzaSyDU2o6d_p_gyEhekS_tt1SJlwsKl5wTqgM",
@@ -100,23 +100,39 @@ function renderPatients(){
  list.className="patient-list";
  for(const p of visible){const b=document.createElement("button");b.type="button";b.className="patient";const title=document.createElement("strong"),small=document.createElement("small");title.textContent=p.iniciais;small.textContent="Leito "+p.leito;b.append(title,small);b.onclick=()=>{resetSelection();b.classList.add("selected");$("selectionId").value=p.selectionId;$("selecionado").textContent="Selecionado: "+p.iniciais+" · Leito "+p.leito+" · "+p.setor;$("selecionado").style.display="inline-block"};list.append(b)}
 }
-function explanation(e){const c=e?.code||"";if(c.startsWith("auth/"))return "Não foi possível autenticar. Confira o e-mail e a senha cadastrados para cardiologia.";if(c==="permission-denied")return "Lista não autorizada ou desatualizada. Peça ao NIR para manter o painel SIGMA conectado e confira as regras do Firestore.";return e?.message||"Não foi possível conectar ao SIGMA."}
-function lock(v){busy=v;loadButton.disabled=v;sendButton.disabled=v;$("email").disabled=v;$("accessCode").disabled=v;}
+function explanation(e){
+ const c=String(e?.code||"");
+ const errors={"auth/invalid-credential":"E-mail ou senha não reconhecidos pelo Firebase. Use a senha da conta de cardiologia ou redefina-a.","auth/invalid-login-credentials":"E-mail ou senha não reconhecidos pelo Firebase. Redefina a senha se necessário.","auth/wrong-password":"Senha incorreta. Use Esqueci a senha.","auth/user-not-found":"Conta não encontrada neste projeto Firebase.","auth/invalid-email":"E-mail inválido.","auth/user-disabled":"Conta desativada no Firebase.","auth/too-many-requests":"Muitas tentativas. Aguarde o desbloqueio pelo Firebase ou redefina a senha.","auth/network-request-failed":"Falha de rede ao conectar à autenticação do Firebase.","auth/operation-not-allowed":"O método de login por e-mail e senha não está habilitado.","auth/unauthorized-domain":"Domínio não autorizado no Firebase Authentication.","auth/invalid-api-key":"Configuração da chave do Firebase inválida.","permission-denied":"Login confirmado, mas lista indisponível: confira se o painel administrativo está sincronizado e as regras foram publicadas.","unavailable":"Servidor Firestore indisponível. Verifique a conexão."};
+ return (errors[c]||(c.startsWith("auth/")?"Falha de autenticação no Firebase.":e?.message||"Não foi possível conectar ao SIGMA."))+(c?" ("+c+")":"");
+}
+function loginMessage(t,k=""){const el=$("loginStatus");el.textContent=t;el.className="status "+k}
+auth.languageCode="pt-BR";
+$("showPassword").onchange=e=>{$("accessCode").type=e.target.checked?"text":"password"};
+$("resetPassword").onclick=async()=>{
+ if(busy||!$("email").reportValidity())return;
+ if(!confirm("Enviar instruções de redefinição de senha ao e-mail informado?"))return;
+ lock(true);loginMessage("Solicitando redefinição de senha...");
+ try{await sendPasswordResetEmail(auth,$("email").value.trim());loginMessage("Se o e-mail estiver cadastrado, você receberá instruções de redefinição. Confira também o spam.","success")}
+ catch(e){loginMessage(explanation(e),"error")}finally{lock(false)}
+};
+function lock(v){busy=v;loadButton.disabled=v;sendButton.disabled=v;$("email").disabled=v;$("accessCode").disabled=v;$("resetPassword").disabled=v;}
 loadButton.onclick=async()=>{
  if(busy)return;clearPatients();if(!$("email").reportValidity()||!$("accessCode").reportValidity())return;
- lock(true);message("Autenticando e consultando leitos...");
+ lock(true);message("");loginMessage("Autenticando no Firebase...");
  try{
-  if(!auth.currentUser||auth.currentUser.email?.toLowerCase()!==$("email").value.trim().toLowerCase())await signInWithEmailAndPassword(auth,$("email").value.trim(),$("accessCode").value);
-  if(auth.currentUser?.uid!==UID){await signOut(auth);throw Error("Conta sem autorização para este formulário.")}
+  if(auth.currentUser)await signOut(auth);
+  const credential=await signInWithEmailAndPassword(auth,$("email").value.trim(),$("accessCode").value);
+  if(credential.user.uid!==UID){await signOut(auth);throw Error("Conta sem autorização para este formulário. Use a conta exclusiva da cardiologia.")}
+  loginMessage("Login confirmado. Consultando lista sincronizada do NIR...","success");
   const snap=await getDocFromServer(doc(db,"cardio_diretorio","atual"));
   if(!snap.exists())throw Error("Lista ainda não publicada pelo NIR. Abra o SIGMA administrativo.");
   const d=snap.data();patients=Object.entries(d.entries||{}).map(([selectionId,p])=>({...p,selectionId})).sort((a,b)=>a.setor.localeCompare(b.setor,"pt-BR")||a.leito.localeCompare(b.leito,"pt-BR",{numeric:true}));
-  loaded=true;const select=$("setor");select.replaceChildren(new Option("Selecione o setor",""));[...new Set(patients.map(p=>p.setor))].forEach(s=>select.add(new Option(s,s)));select.disabled=false;$("busca").disabled=false;$("busca").value="";renderPatients();message(patients.length+" leito(s) disponível(is).","success");
- }catch(e){clearPatients();message(explanation(e),"error")}finally{lock(false)}
+  loaded=true;const select=$("setor");select.replaceChildren(new Option("Selecione o setor",""));[...new Set(patients.map(p=>p.setor))].forEach(s=>select.add(new Option(s,s)));select.disabled=false;$("busca").disabled=false;$("busca").value="";renderPatients();loginMessage("Login confirmado. "+patients.length+" leito(s) disponível(is).","success");
+ }catch(e){clearPatients();loginMessage(explanation(e),"error")}finally{lock(false)}
 };
 $("setor").onchange=renderPatients;$("busca").oninput=renderPatients;
-for(const id of ["email","accessCode"])$(id).addEventListener("input",()=>{clearPatients();signOut(auth).catch(()=>{});});
-form.addEventListener("reset",e=>{if(busy){e.preventDefault();return}clearTimeout(receiptTimer);setTimeout(()=>{$("dataSolicitacao").value=today();clearPatients();signOut(auth).catch(()=>{});message("")},0)});
+for(const id of ["email","accessCode"])$(id).addEventListener("input",()=>{clearPatients();clearTimeout(receiptTimer);loginMessage("");});
+form.addEventListener("reset",e=>{if(busy){e.preventDefault();return}clearTimeout(receiptTimer);setTimeout(()=>{$("dataSolicitacao").value=today();clearPatients();signOut(auth).catch(()=>{});loginMessage("");message("")},0)});
 function watchReceipt(id,attempt=0){
  if(auth.currentUser?.uid!==UID)return;
  getDocFromServer(doc(db,"cardio_recibos",id)).then(s=>{if(s.exists()){const r=s.data();message(r.mensagem+" Protocolo: "+id+".",r.status==="integrada"?"success":"error");return}again()}).catch(again);
