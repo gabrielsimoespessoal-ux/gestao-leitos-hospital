@@ -1,19 +1,46 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Solicitações públicas só podem ser gravadas pelo backend confiável
-    // (Firebase Admin SDK), que valida o vínculo com o leito ocupado.
-    // Não conceder create/read/update/delete anônimo nesta coleção.
-    match /solicitacoes_especialidades/{id} {
-      allow read, write: if request.auth != null
-        && request.auth.uid == '1ryCbJM0KvNSRCaPbzgGM4gcM7v2';
+    function admin() {
+      return request.auth != null && request.auth.uid == '1ryCbJM0KvNSRCaPbzgGM4gcM7v2';
     }
-
-    // Mantém o acesso interno restrito ao usuário administrativo autorizado.
+    function solicitante() {
+      return request.auth != null && request.auth.uid == 'Y6GJpmY27RPJ0xQ6AOoCbHXCiql2';
+    }
+    function diretorio() {
+      return get(/databases/$(database)/documents/cardio_diretorio/atual).data;
+    }
+    function atual(d) {
+      return d.updatedAt is timestamp
+        && d.updatedAt <= request.time
+        && request.time < d.updatedAt + duration.value(10, 'm')
+        && d.revision == get(/databases/$(database)/documents/hospital/dados).data.get('_meta', {}).get('revision', 0);
+    }
+    function pedidoValido(p) {
+      let d = diretorio();
+      return p.keys().hasAll(['uid','selectionId','dataSolicitacao','solicitante','funcao','tipoAvaliacao','motivo','status','criadoEm'])
+        && p.keys().hasOnly(['uid','selectionId','dataSolicitacao','solicitante','funcao','tipoAvaliacao','motivo','status','criadoEm'])
+        && p.uid == request.auth.uid && p.status == 'pendente' && p.criadoEm == request.time
+        && p.selectionId is string && p.selectionId.matches('^[a-f0-9-]{36}$')
+        && atual(d) && p.selectionId in d.entries
+        && p.dataSolicitacao is string && p.dataSolicitacao.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && p.solicitante is string && p.solicitante.size() >= 3 && p.solicitante.size() <= 120
+        && p.funcao is string && p.funcao.size() <= 80
+        && p.motivo is string && p.motivo.size() >= 8 && p.motivo.size() <= 3000
+        && p.tipoAvaliacao in ['ECOTT','Avaliação da cardiologia','ECOTT + Avaliação da cardiologia'];
+    }
+    match /cardio_diretorio/atual {
+      allow get: if solicitante() && atual(resource.data);
+    }
+    match /cardio_fila/{id} {
+      allow create: if solicitante() && id.matches('^[A-Za-z0-9]{20}$') && pedidoValido(request.resource.data);
+    }
+    match /cardio_recibos/{id} {
+      allow get: if solicitante() && resource.data.uid == request.auth.uid;
+    }
+    // Todas as demais operações continuam exclusivas do administrador.
     match /{document=**} {
-      allow read, write: if request.auth != null
-        && request.auth.uid == '1ryCbJM0KvNSRCaPbzgGM4gcM7v2';
+      allow read, write: if admin();
     }
   }
 }
