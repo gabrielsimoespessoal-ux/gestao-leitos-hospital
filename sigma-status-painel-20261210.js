@@ -60,19 +60,43 @@ async function queueCleaning(x,target){
  }catch(e){if(ctx===x)w.alert("Não foi possível registrar a espera: "+(e.message||"Verifique a conexão."));}
  finally{writing=false;if(ctx===x){updateActions(x);updateDrawer(x);}}
 }
+async function releaseCleaning(x,target){
+ if(writing||ctx!==x||!auth(x.w)||typeof x.w.executarStatusLeitoAtomico!=="function")return;
+ const actual=drawerBed(x);
+ if(!actual||actual.sector!==target.sector||actual.bed!==target.bed||actual.status!=="higienizacao")return;
+ const w=x.w,actor=String(w.usuarioAtual?.nome||"").trim();
+ if(actor.length<3){w.alert("Identifique o responsável no perfil.");return;}
+ if(!w.confirm("Confirma que o leito "+actual.bed+" de "+actual.sector+" está higienizado e pode ser disponibilizado?"))return;
+ writing=true;updateActions(x);updateDrawer(x);
+ try{
+  const out=await w.executarStatusLeitoAtomico({setor:actual.sector,leito:actual.bed,statusDestino:"disponivel",statusEsperado:"higienizacao",usuario:actor});
+  if(!out?.ok||out.status!=="disponivel")throw Error("A gravação não foi confirmada.");
+  if(ctx===x&&auth(w)){const wrap=x.d.getElementById("hsj-drawer-wrap");if(wrap)wrap.style.display="none";w.alert("Liberação confirmada no banco central. O leito está disponível.");}
+ }catch(e){if(ctx===x)w.alert("Não foi possível liberar o leito: "+(e.message||"Verifique a conexão."));}
+ finally{writing=false;if(ctx===x){updateActions(x);updateDrawer(x);}}
+}
 function updateDrawer(x){
  const d=x.d,body=d.getElementById("hsj-drawer-body"),wrap=d.getElementById("hsj-drawer-wrap"),form=d.getElementById("box-form-mov");
  if(!body||!wrap||!form)return;
  let area=d.getElementById("hsj-drawer-cleaning");
- if(!area){area=node(d,"div");area.id="hsj-drawer-cleaning";area.style.cssText="margin:10px 0 12px;padding:10px;border:1px solid #dbe5ef;border-radius:8px;background:#f8fafc;display:none;gap:8px;flex-wrap:wrap;align-items:center";const b=node(d,"button","Aguardar higienização");b.type="button";b.id="hsj-drawer-wait-clean";b.className="btn";b.style.background="#b88708";const a=node(d,"button","Iniciar higienização");a.type="button";a.id="hsj-drawer-start-clean";a.className="btn";a.style.background="#ea750b";const note=node(d,"span","");note.id="hsj-drawer-clean-note";note.style.cssText="font-size:12px;color:#536b80";note.setAttribute("role","status");area.append(b,a,note);form.before(area);}
- const b=d.getElementById("hsj-drawer-wait-clean"),a=d.getElementById("hsj-drawer-start-clean"),note=d.getElementById("hsj-drawer-clean-note"),target=drawerBed(x);
+ if(!area){area=node(d,"div");area.id="hsj-drawer-cleaning";area.style.cssText="margin:10px 0 12px;padding:10px;border:1px solid #dbe5ef;border-radius:8px;background:#f8fafc;display:none;gap:8px;flex-wrap:wrap;align-items:center";const b=node(d,"button","Aguardar higienização");b.type="button";b.id="hsj-drawer-wait-clean";b.className="btn";b.style.background="#b88708";const a=node(d,"button","Iniciar higienização");a.type="button";a.id="hsj-drawer-start-clean";a.className="btn";a.style.background="#ea750b";const note=node(d,"span","");note.id="hsj-drawer-clean-note";note.style.cssText="font-size:12px;color:#536b80";note.setAttribute("role","status");const release=node(d,"button","Concluir higienização / Liberar leito");release.type="button";release.id="hsj-drawer-release-clean";release.className="btn";release.style.background="#13834e";area.append(b,a,release,note);form.before(area);
+ // A opção original Liberar Leito no Salvar / Executar utiliza a mesma operação segura,
+ // sem encaminhar leito vazio às validações de cadastro de paciente.
+ form.addEventListener("click",ev=>{
+  const button=ev.target.closest?.('button[onclick*="executarMovimentacaoLeito"]');
+  if(!button||!form.contains(button)||d.getElementById("mov-acao")?.value!=="Disponível")return;
+  const cur=drawerBed(x);
+  if(cur?.status==="higienizacao"){ev.preventDefault();ev.stopImmediatePropagation();releaseCleaning(x,cur);}
+ },true);
+ }
+ const b=d.getElementById("hsj-drawer-wait-clean"),a=d.getElementById("hsj-drawer-start-clean"),release=d.getElementById("hsj-drawer-release-clean"),note=d.getElementById("hsj-drawer-clean-note"),target=drawerBed(x);
  const enabled=auth(x.w)&&target&&["disponivel","higienizacao"].includes(target.status);
  area.style.display=enabled?"flex":"none";if(!enabled)return;
  const c=x.current.find(c=>c.sector===target.sector&&c.bed===target.bed);
  b.style.display=target.status==="disponivel"?"inline-block":"none";b.disabled=writing||typeof x.w.executarStatusLeitoAtomico!=="function";
- a.style.display=target.status==="higienizacao"?"inline-block":"none";a.disabled=writing||!c||!available(x,c);
+ a.style.display=target.status==="higienizacao"&&!(c&&x.subs.get(c.key)?.status==="started")?"inline-block":"none";a.disabled=writing||!c||!available(x,c);release.style.display=target.status==="higienizacao"?"inline-block":"none";release.disabled=writing||typeof x.w.executarStatusLeitoAtomico!=="function";release.onclick=()=>releaseCleaning(x,target);
  b.onclick=()=>queueCleaning(x,target);a.onclick=()=>{const current=drawerBed(x);if(current?.sector===target.sector&&current?.bed===target.bed&&current.status==="higienizacao"&&c)start(x,c);};
- note.textContent=target.status==="disponivel"?"Leito "+target.bed+" · Sem cadastro de paciente.":c&&x.subs.get(c.key)?.status==="started"?"Higienização em andamento. A liberação continua pelo fluxo original.":c&&available(x,c)?"Leito "+target.bed+" · Confirme o início da limpeza.":"Aguardando confirmação do servidor.";
+ note.textContent=target.status==="disponivel"?"Leito "+target.bed+" · Sem cadastro de paciente.":c&&x.subs.get(c.key)?.status==="started"?"Higienização em andamento. Confirme a conclusão para liberar o leito.":c&&available(x,c)?"Leito "+target.bed+" · Confirme o início da limpeza.":"Aguardando confirmação do servidor.";
 }
 
 function tick(){try{const w=frame.contentWindow,d=frame.contentDocument,grid=d?.getElementById("painel-setores-detalhado");if(!w||!d||!grid)return;if(!ctx||ctx.d!==d||ctx.grid!==grid)install(w,d,grid);const x=ctx;const ok=auth(w)&&w.firebaseModules?.onSnapshot&&w.firebaseModules?.serverTimestamp&&w.firebaseModules?.runTransaction&&Array.isArray(w.setoresData)&&!d.hidden;if(!ok){x.bar.hidden=true;const drawer=x.d.getElementById("hsj-drawer-cleaning");if(drawer)drawer.style.display="none";if(x.subs.size||x.current.length)clearSubs(x);for(const p of grid.querySelectorAll("[data-hsj-stage]")){delete p.dataset.hsjStage;p.querySelector(".hsj-clean-mark")?.remove();}return;}x.bar.hidden=false;const current=candidates(state(w),Date.now());const selected=current.length<=60?current:[];x.current=selected;const keys=new Set(selected.map(c=>c.key));for(const [k,s] of x.subs){if(!keys.has(k)){s.unsub?.();x.subs.delete(k);}}for(const c of selected)if(c.eventAt!==null&&!x.subs.has(c.key))subscribe(x,c);paint(x);updateActions(x);updateDrawer(x);if(current.length>60)x.note.textContent="Limite de ciclos excedido; consulte a gestão original."; }catch{if(ctx){ctx.bar.hidden=true;if(ctx.subs.size)clearSubs(ctx);}}}
