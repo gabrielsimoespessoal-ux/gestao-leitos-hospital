@@ -822,7 +822,7 @@ frame.addEventListener('load',()=>setTimeout(install,600));
 let tries=0;const timer=setInterval(()=>{install();if(frame.contentWindow?.__hsjAuditSafeguards20261028||++tries>100)clearInterval(timer)},250);
 })();
 ;
-;/* FILE: modo TV indicadores 30/5 - integrado TV02 */
+;/* FILE: modo TV indicadores 30/5 - integrado TV03 */
 (()=>{
 'use strict';
 function norm(v){return String(v??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toUpperCase();}
@@ -897,6 +897,9 @@ function setup(){
  const screen=document.getElementById("hsj-tv-screen"),header=screen?.querySelector(".tv-header"),controls=screen?.querySelector(".tv-controls");if(!frame||!screen||!header||!controls)return false;if(screen.querySelector("#hsj-tv-indicator-slide"))return true;
  const style=document.createElement("style");style.textContent=`
 #hsj-tv-indicator-slide[hidden]{display:none!important}
+#hsj-tv-indicator-slide{opacity:0;visibility:hidden;pointer-events:none;transition:opacity 650ms cubic-bezier(.4,0,.2,1),visibility 0s linear 650ms}
+#hsj-tv-indicator-slide[data-visible=true]{opacity:1;visibility:visible;pointer-events:auto;transition:opacity 650ms cubic-bezier(.4,0,.2,1),visibility 0s linear 0s}
+@media(prefers-reduced-motion:reduce){#hsj-tv-indicator-slide,#hsj-tv-indicator-slide[data-visible=true]{transition:none!important}}
 #hsj-tv-indicator-slide{position:absolute;left:clamp(8px,1vh,16px);right:clamp(8px,1vh,16px);bottom:clamp(8px,1vh,16px);z-index:30;background:#0b1728;border:1px solid #3a5574;border-radius:12px;display:flex;flex-direction:column;padding:clamp(10px,2vh,24px);gap:clamp(6px,1.2vh,16px);overflow:hidden;color:#edf4ff}
 #hsj-tv-indicator-slide .ti-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:0 0 auto}
 #hsj-tv-indicator-slide .ti-title{font-size:clamp(20px,2.7vw,48px);font-weight:850;line-height:1.05}
@@ -913,7 +916,7 @@ function setup(){
 #hsj-tv-screen .tv-controls{flex-wrap:wrap;justify-content:flex-end}#hsj-tv-slide-countdown{font-size:11px;color:#b6cbdf;white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(max-width:700px){#hsj-tv-indicator-slide .ti-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr))}#hsj-tv-indicator-slide .ti-card strong{font-size:clamp(18px,5vh,42px)}#hsj-tv-slide-countdown{display:none}}
 `;document.head.append(style);
- const slide=document.createElement("section");slide.id="hsj-tv-indicator-slide";slide.hidden=true;slide.setAttribute("aria-label","Indicadores gerenciais do NIR");
+ const slide=document.createElement("section");slide.id="hsj-tv-indicator-slide";slide.dataset.visible="false";slide.setAttribute("aria-hidden","true");slide.setAttribute("aria-label","Indicadores gerenciais do NIR");
  slide.innerHTML='<div class="ti-head"><div><div class="ti-title">Principais indicadores</div><div class="ti-sub">NIR · Hospital São José</div></div><div class="ti-sub" id="hsj-tv-indicator-date"></div></div><div class="ti-grid" id="hsj-tv-indicator-grid"></div><div class="ti-foot" id="hsj-tv-indicator-status"></div>';
  screen.append(slide);
  const pause=document.createElement("button");pause.type="button";pause.textContent="⏸ Alternância";pause.title="Pausar ou retomar alternância automática";pause.setAttribute("aria-pressed","false");
@@ -921,13 +924,13 @@ function setup(){
  const grid=slide.querySelector("#hsj-tv-indicator-grid"),label=slide.querySelector("#hsj-tv-indicator-date"),status=slide.querySelector("#hsj-tv-indicator-status");
  let started=null,phase="beds",paused=false,lastRender=0,manualUntil=0,lastEdit=0;
  screen.addEventListener("input",e=>{if(e.target.id==="hsj-tv-observacoes-texto")lastEdit=performance.now();});
- function showBeds(){phase="beds";slide.hidden=true;grid.replaceChildren();label.textContent="";status.textContent="";}
- function showIndicators(){phase="indicators";layout();renderIndicators();slide.hidden=false;}
+ function showBeds(immediate=false){phase="beds";slide.dataset.visible="false";slide.setAttribute("aria-hidden","true");if(immediate){grid.replaceChildren();label.textContent="";status.textContent="";}}
+ function showIndicators(){phase="indicators";layout();renderIndicators();slide.setAttribute("aria-hidden","false");slide.dataset.visible="true";}
  function layout(){slide.style.top=Math.ceil(header.getBoundingClientRect().bottom-screen.getBoundingClientRect().top+6)+"px";}
- function renderIndicators(){grid.replaceChildren();const now=Date.now();let w;try{w=frame.contentWindow;if(!w?.hsjAuthReady||w.hsjSnapshotServidorConfirmado!==true||w.multiusuarioStatus!=="sincronizado"||!w.navigator.onLine||!["Administrador","Operador"].includes(w.usuarioAtual?.perfil))throw Error("Fonte indisponível");const m=metrics(w,now);for(const [name,value,note,tone] of m.cards){const box=document.createElement("article");box.className="ti-card";box.dataset.tone=tone;for(const [tag,text] of [["span",name],["strong",value],["small",note]]){const n=document.createElement(tag);n.textContent=text;box.append(n);}grid.append(box);}label.textContent="Mês: "+m.from.split("-").reverse().join("/")+" a "+m.today.split("-").reverse().join("/");status.textContent="TV 02 · Dados confirmados às "+new Date(now).toLocaleTimeString("pt-BR",{timeZone:tz})+" · Indicadores agregados · Sem dados nominais";}catch{label.textContent="";status.textContent="Indicadores indisponíveis: aguardando confirmação da base no servidor.";const msg=document.createElement("p");msg.textContent="Aguardando sincronização do SIGMA…";grid.append(msg);}lastRender=now;}
+ function renderIndicators(){grid.replaceChildren();const now=Date.now();let w;try{w=frame.contentWindow;if(!w?.hsjAuthReady||w.hsjSnapshotServidorConfirmado!==true||w.multiusuarioStatus!=="sincronizado"||!w.navigator.onLine||!["Administrador","Operador"].includes(w.usuarioAtual?.perfil))throw Error("Fonte indisponível");const m=metrics(w,now);for(const [name,value,note,tone] of m.cards){const box=document.createElement("article");box.className="ti-card";box.dataset.tone=tone;for(const [tag,text] of [["span",name],["strong",value],["small",note]]){const n=document.createElement(tag);n.textContent=text;box.append(n);}grid.append(box);}label.textContent="Mês: "+m.from.split("-").reverse().join("/")+" a "+m.today.split("-").reverse().join("/");status.textContent="TV 03 · Dados confirmados às "+new Date(now).toLocaleTimeString("pt-BR",{timeZone:tz})+" · Indicadores agregados · Sem dados nominais";}catch{label.textContent="";status.textContent="Indicadores indisponíveis: aguardando confirmação da base no servidor.";const msg=document.createElement("p");msg.textContent="Aguardando sincronização do SIGMA…";grid.append(msg);}lastRender=now;}
  function reset(){started=performance.now();showBeds();}
  function tick(){
-  if(!screen.classList.contains("active")||document.hidden){if(started!==null){started=null;manualUntil=0;showBeds();}countdown.textContent="";return;}
+  if(!screen.classList.contains("active")||document.hidden){if(started!==null){started=null;manualUntil=0;showBeds(true);}countdown.textContent="";return;}
   if(started===null){paused=false;lastEdit=0;manualUntil=0;pause.textContent="⏸ Alternância";pause.setAttribute("aria-pressed","false");reset();}
   const now=performance.now();
   if(manualUntil){if(now<manualUntil){if(phase!=="indicators")showIndicators();countdown.textContent="Leitos em "+Math.ceil((manualUntil-now)/1000)+"s";return;}manualUntil=0;reset();}
@@ -935,7 +938,7 @@ function setup(){
   if(paused){if(phase!=="beds")showBeds();countdown.textContent="Pausada";return;}
   const elapsed=performance.now()-started,within=elapsed%(BED_MS+IND_MS),next=phaseAt(elapsed);
   if(next==="indicators"){if(phase!==next){showIndicators();}else if(Date.now()-lastRender>=1000)renderIndicators();countdown.textContent="Leitos em "+Math.ceil((BED_MS+IND_MS-within)/1000)+"s";}
-  else{if(phase!==next)showBeds();countdown.textContent="TV 02 · Indicadores em "+Math.ceil((BED_MS-within)/1000)+"s";}
+  else{if(phase!==next)showBeds();countdown.textContent="TV 03 · Indicadores em "+Math.ceil((BED_MS-within)/1000)+"s";}
  }
  preview.onclick=()=>{if(!screen.classList.contains("active"))return;lastEdit=0;manualUntil=performance.now()+IND_MS;showIndicators();tick();};
  pause.onclick=()=>{manualUntil=0;paused=!paused;pause.textContent=paused?"▶ Retomar":"⏸ Alternância";pause.setAttribute("aria-pressed",String(paused));reset();tick();};
