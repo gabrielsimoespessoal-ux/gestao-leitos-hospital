@@ -991,6 +991,14 @@
                     throw e;
                 }
 
+                // Ação direta da higienização: confirmar a situação vazia e disponível no servidor.
+                // Chamadas antigas, sem statusEsperado, mantêm o comportamento original.
+                if(args.statusEsperado !== undefined && (leito.status !== args.statusEsperado ||
+                    String(leito.prontuario || '').trim() || String(leito.paciente || '').trim() || leito.reservaPrevAlta)) {
+                    const e = new Error('A situação do leito mudou ou existe um vínculo de paciente/reserva. Atualize o painel.');
+                    e.code='LEITO_EM_USO';
+                    throw e;
+                }
                 const statusAnterior = leito.status;
                 leito.status = args.statusDestino;
                 leito.paciente = '';
