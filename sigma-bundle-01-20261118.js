@@ -2386,14 +2386,17 @@ try{
       const pode=status==='reservado'&&/^RESERVA-SEM-PR-/i.test(String(leito?.prontuario||''));
       reserva.style.setProperty('display',pode?'inline-block':'none','important');
    }
-   const existentes=new Set();
-   [...body.querySelectorAll('button')].forEach(b=>{
-      const label=(b.textContent||'').trim().replace(/^[↗\\s]+/,'').toLowerCase();
-      if(label==='ver histórico do leito'||label==='encaminhar para transferências'){
-        if(existentes.has(label))b.style.setProperty('display','none','important');
-        else{existentes.add(label);b.style.removeProperty('display');}
-      }
-   });
+   // O botão canônico mantém seu handler original. Ocultar cópias mesmo com ícones Unicode.
+   const labelAcao=b=>String(b.textContent||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/^[^a-zA-Z]+/,'').trim().toLowerCase().replace(/\s+/g,' ');
+   const todos=[...body.querySelectorAll('button')];
+   const encaminhamentos=todos.filter(b=>labelAcao(b)==='encaminhar para transferencias');
+   const canonico=body.contains(encaminhar)?encaminhar:encaminhamentos[0];
+   for(const b of encaminhamentos){
+     if(b===canonico){b.hidden=false;b.removeAttribute('aria-hidden');b.style.removeProperty('display');}
+     else{b.hidden=true;b.setAttribute('aria-hidden','true');b.style.setProperty('display','none','important');}
+   }
+   const historicos=todos.filter(b=>labelAcao(b)==='ver historico do leito');
+   for(const b of historicos){if(b===historicos[0]){b.hidden=false;b.style.removeProperty('display');}else{b.hidden=true;b.style.setProperty('display','none','important');}}
    let info=d.getElementById('hsj-salvamento-orientacao');
    if(!info){info=d.createElement('p');info.id='hsj-salvamento-orientacao';info.style.cssText='font-size:13px;color:#075985;background:#eff6ff;border:1px solid #bfdbfe;border-radius:7px;padding:10px;margin:0 0 12px';form.prepend(info);}
    const ac=d.getElementById('mov-acao')?.value||'';
