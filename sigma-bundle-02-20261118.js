@@ -487,7 +487,11 @@ function boot(){
  #painel-setores-detalhado .sector-title-row h3{font-size:15px!important;margin:0 0 3px!important;line-height:1.25}
  #painel-setores-detalhado .sector-title-row p{font-size:11px!important;margin:0!important}
  #painel-setores-detalhado .ocup-badge{font-size:11px!important;padding:5px 8px!important;white-space:nowrap}
- #painel-setores-detalhado .leitos-grid{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(50px,1fr))!important;gap:7px!important;margin:10px 0!important}
+ #painel-setores-detalhado .sector-box{box-sizing:border-box!important;max-width:100%!important;height:auto!important;max-height:none!important;overflow:visible!important}
+ #painel-setores-detalhado .sector-title-row>div{min-width:0;overflow-wrap:anywhere}
+ #painel-setores-detalhado .leitos-grid{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(min(100%,48px),1fr))!important;grid-auto-rows:auto!important;column-gap:9px!important;row-gap:17px!important;margin:8px 0!important;padding:9px 7px 13px!important;box-sizing:border-box!important;width:100%!important;min-width:0!important;max-width:100%!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;align-content:start!important}
+ #painel-setores-detalhado .leito-pill{overflow:visible!important}
+ #painel-setores-detalhado .sector-summary{min-width:0;overflow-wrap:anywhere}
  #painel-setores-detalhado .leito-pill{box-sizing:border-box!important;min-width:0!important;width:100%!important;height:45px!important;min-height:45px!important;padding:0 4px!important;margin:0!important;border-radius:9px!important;font-size:13px!important;display:flex!important;align-items:center!important;justify-content:center!important;cursor:pointer;touch-action:manipulation}
  #painel-setores-detalhado .leito-pill:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
  #painel-setores-detalhado .sector-summary{display:flex!important;flex-wrap:wrap!important;gap:6px 12px!important;margin-top:10px!important;padding-top:8px!important;border-top:1px solid #e7edf5!important;font-size:10px!important;line-height:1.3}
@@ -506,7 +510,7 @@ function boot(){
  #hsj-leitos-filtros-compactos input,#hsj-leitos-filtros-compactos select{flex:1 1 100%;min-width:0;width:100%}
  #painel-setores-detalhado{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))!important;gap:10px!important}
  #painel-setores-detalhado .sector-box{padding:12px!important}
- #painel-setores-detalhado .leitos-grid{grid-template-columns:repeat(auto-fill,minmax(48px,1fr))!important;gap:7px!important}
+ #painel-setores-detalhado .leitos-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,46px),1fr))!important;column-gap:9px!important;row-gap:17px!important}
  #painel-setores-detalhado .leito-pill{min-height:46px!important;height:46px!important}
  #hsj-overview-20261015{padding:12px!important}
  #hsj-overview-20261015 .kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important}
