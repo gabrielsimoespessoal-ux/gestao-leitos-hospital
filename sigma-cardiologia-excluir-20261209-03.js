@@ -241,6 +241,7 @@ const hearts=new Map();let unsubscribe=null;let sigmaMonitorCardio=null;
 w.hsjCardioPendenteTV=atendimento=>!isReadOnly()&&!!clean(atendimento)&&hearts.has(clean(atendimento));
 // Acesso local e agregado para o assistente; não altera pedidos nem amplia permissões.
 w.hsjSigmaCardioMonitor=()=>!isReadOnly()&&sigmaMonitorCardio?{total:sigmaMonitorCardio.total,over24:sigmaMonitorCardio.times.filter(t=>Date.now()-t>=86400000).length,missing:sigmaMonitorCardio.missing,confirmedAt:sigmaMonitorCardio.confirmedAt}:null;
+w.hsjSigmaCardioQueue=()=>!isReadOnly()&&w.hsjSnapshotServidorConfirmado===true&&w.multiusuarioStatus==='sincronizado'&&w.navigator.onLine&&sigmaMonitorCardio? sigmaMonitorCardio.pendingRows.map(x=>({...x})):null;
 function paintHearts(){
  const grid=$('painel-setores-detalhado');if(!grid)return;
  for(const card of grid.querySelectorAll('.sector-box')){
@@ -261,7 +262,7 @@ function subscribe(){
  if(unsubscribe)return;
  unsubscribe=w.firebaseModules.onSnapshot(query(coll,w.firebaseModules.orderBy('criadoEm','desc')),snap=>{
   if(snap.metadata?.fromCache){sigmaMonitorCardio=null;return;}
-  let total=0,missing=0;const times=[];const now=Date.now();for(const x of snap.docs){const v=x.data();if(v.especialidade!=='Cardiologia'||!['Enviada','Em avaliação'].includes(v.status))continue;total++;const t=typeof v.criadoEm?.toMillis==='function'?v.criadoEm.toMillis():typeof v.criadoEm==='string'?Date.parse(v.criadoEm):NaN;if(!Number.isFinite(t)||t>now)missing++;else times.push(t);}sigmaMonitorCardio=snap.metadata?.hasPendingWrites?null:{total,times,missing,confirmedAt:now};
+  let total=0,missing=0;const times=[],pendingRows=[];const now=Date.now();for(const x of snap.docs){const v=x.data();if(v.especialidade!=='Cardiologia'||!['Enviada','Em avaliação'].includes(v.status))continue;total++;const t=typeof v.criadoEm?.toMillis==='function'?v.criadoEm.toMillis():typeof v.criadoEm==='string'?Date.parse(v.criadoEm):NaN;if(!Number.isFinite(t)||t>now)missing++;else times.push(t);pendingRows.push({sector:String(v.setor||'Não informado'),bed:String(v.leito||'—'),name:String(v.paciente||''),type:String(v.tipoAvaliacao||'Cardiologia'),time:Number.isFinite(t)&&t<=now?t:null});}sigmaMonitorCardio=snap.metadata?.hasPendingWrites?null:{total,times,missing,pendingRows,confirmedAt:now};
   const removed=snap.docChanges().filter(x=>x.type==='removed').map(x=>x.doc.id);if(removed.length){removed.forEach(id=>removedIds.add(id));rows=rows.filter(x=>!removedIds.has(x.id));render()}
   hearts.clear();snap.docs.forEach(x=>{const item={id:x.id,...x.data()};if(item.especialidade!=='Cardiologia'||!['Enviada','Em avaliação'].includes(item.status)||!item.atendimento)return;const k=clean(item.atendimento);if(!hearts.has(k))hearts.set(k,[]);hearts.get(k).push(item)});paintHearts();
  },()=>{sigmaMonitorCardio=null;unsubscribe=null;hearts.clear();paintHearts();message('Não foi possível sincronizar as pendências de Cardiologia.')});
