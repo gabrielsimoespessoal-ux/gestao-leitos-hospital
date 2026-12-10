@@ -822,7 +822,7 @@ frame.addEventListener('load',()=>setTimeout(install,600));
 let tries=0;const timer=setInterval(()=>{install();if(frame.contentWindow?.__hsjAuditSafeguards20261028||++tries>100)clearInterval(timer)},250);
 })();
 ;
-;/* FILE: modo TV indicadores 30/5 - integrado TV04 */
+;/* FILE: modo TV indicadores 30/15 - integrado TV05 */
 (()=>{
 'use strict';
 function norm(v){return String(v??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toUpperCase();}
@@ -869,7 +869,7 @@ function monthly(ms,cardio,census,from,to,sectors){
  return {days,covered,closed,pd,ld,complete,occupancy:ld?pd/ld*100:null,exits:out.length,admissions:events.filter(m=>norm(m.acao)==="ADMISSAO").length,stay:avg(stays),stayN:stays.length,psychOut:psychiatric.length,evasions,evasionRate:psychiatric.length?evasions/psychiatric.length*100:null,turnover:complete&&ld?out.length/(ld/days):null,interval:complete&&out.length?(ld-pd)/out.length:null,cleanHours:avg(cycles),cleanN:cycles.length,cardioHours:avg(responses),cardioN:responses.length};
 }
 
-const BED_MS=30000,IND_MS=5000;
+const BED_MS=30000,IND_MS=15000;
 const limits={cardio:24,transfer:48,clean:1,stay:10};
 const tz="America/Maceio";
 const dateFmt=new Intl.DateTimeFormat("en-CA",{timeZone:tz,year:"numeric",month:"2-digit",day:"2-digit"});
@@ -878,17 +878,16 @@ const num=n=>n==null||!Number.isFinite(n)?"N/D":n.toLocaleString("pt-BR",{maximu
 function metrics(w,now,pend=null){
  const m=calculate({setoresData:w.setoresData,basePacientesCadastrados:w.basePacientesCadastrados,transferenciasAtivas:w.transferenciasAtivas},null,w.movimentacoesHistorico||[],now,limits);
  const c=typeof w.hsjSigmaCardioMonitor==="function"?w.hsjSigmaCardioMonitor():null;
- const today=day(now),from=today.slice(0,8)+"01";
- const h=w.hsjArquivoHistoricoStatus?.pronto===true&&Array.isArray(w.movimentacoesHistorico)?monthly(w.movimentacoesHistorico,null,[],from,today,m.sectors):null;
- return {now,from,today,cards:[
+ const today=day(now);
+ return {now,today,cards:[
  ["Ocupação atual",m.rate==null?"N/D":num(m.rate)+"%",m.occ+" de "+m.cap+" operacionais","blue"],
  ["Leitos disponíveis",num(m.free),"UTI: "+num(m.utiFree)+" livres","green"],
  ["Transferências pendentes",num(m.transferCount),"Regulação · situação atual","amber"],
  ["Cardiologia pendente",num(c?.total),c?num(c.over24)+" com espera ≥24h":"Fonte não confirmada","red"],
- ["Admissões no mês",num(h?.admissions),"Movimentações contabilizadas","blue"],
+ ["Leitos reservados",num(m.res),"Reservas vigentes · situação atual","blue"],
  ["Pendências administrativas",num(pend?.total),pend?num(pend.priority)+" de prioridade alta ou crítica · Plantão":"Passagem de plantão · aguardando confirmação",pend?.total>0?"amber":"blue"],
- ["Permanência média das saídas",h?.stay==null?"N/D":num(h.stay)+" d",h?num(h.stayN)+" saídas com datas válidas":"Histórico não confirmado","blue"],
- ["Leitos em higienização",num(m.clean),num(m.res)+" reservados · "+num(m.blocked)+" bloqueados","amber"]
+ ["Leitos bloqueados",num(m.blocked),"Indisponíveis por bloqueio · situação atual","red"],
+ ["Leitos em higienização",num(m.clean),"Aguardando ou em higienização","amber"]
  ]};
 }
 function phaseAt(elapsed){return elapsed%(BED_MS+IND_MS)<BED_MS?"beds":"indicators";}
@@ -920,7 +919,7 @@ function setup(){
  slide.innerHTML='<div class="ti-head"><div><div class="ti-title">Principais indicadores</div><div class="ti-sub">NIR · Hospital São José</div></div><div class="ti-sub" id="hsj-tv-indicator-date"></div></div><div class="ti-grid" id="hsj-tv-indicator-grid"></div><div class="ti-foot" id="hsj-tv-indicator-status"></div>';
  screen.append(slide);
  const pause=document.createElement("button");pause.type="button";pause.textContent="⏸ Alternância";pause.title="Pausar ou retomar alternância automática";pause.setAttribute("aria-pressed","false");
- const countdown=document.createElement("span");countdown.id="hsj-tv-slide-countdown";const preview=document.createElement("button");preview.type="button";preview.textContent="Indicadores agora";preview.title="Exibir indicadores por 5 segundos";controls.prepend(countdown,preview,pause);
+ const countdown=document.createElement("span");countdown.id="hsj-tv-slide-countdown";const preview=document.createElement("button");preview.type="button";preview.textContent="Indicadores agora";preview.title="Exibir indicadores por 15 segundos";controls.prepend(countdown,preview,pause);
  const grid=slide.querySelector("#hsj-tv-indicator-grid"),label=slide.querySelector("#hsj-tv-indicator-date"),status=slide.querySelector("#hsj-tv-indicator-status");
  let started=null,phase="beds",paused=false,lastRender=0,manualUntil=0,lastEdit=0;
  let pend=null,pendUnsub=null,pendWindow=null,pendDocument=null,pendEpoch=0,pendRetry=0;
@@ -945,7 +944,7 @@ function setup(){
  function showBeds(immediate=false){phase="beds";slide.dataset.visible="false";slide.setAttribute("aria-hidden","true");if(immediate){grid.replaceChildren();label.textContent="";status.textContent="";}}
  function showIndicators(){phase="indicators";layout();renderIndicators();slide.setAttribute("aria-hidden","false");slide.dataset.visible="true";}
  function layout(){slide.style.top=Math.ceil(header.getBoundingClientRect().bottom-screen.getBoundingClientRect().top+6)+"px";}
- function renderIndicators(){grid.replaceChildren();const now=Date.now();let w;try{w=frame.contentWindow;if(!w?.hsjAuthReady||w.hsjSnapshotServidorConfirmado!==true||w.multiusuarioStatus!=="sincronizado"||!w.navigator.onLine||!["Administrador","Operador"].includes(w.usuarioAtual?.perfil))throw Error("Fonte indisponível");const m=metrics(w,now,pend);for(const [name,value,note,tone] of m.cards){const box=document.createElement("article");box.className="ti-card";box.dataset.tone=tone;for(const [tag,text] of [["span",name],["strong",value],["small",note]]){const n=document.createElement(tag);n.textContent=text;box.append(n);}grid.append(box);}label.textContent="Mês: "+m.from.split("-").reverse().join("/")+" a "+m.today.split("-").reverse().join("/");status.textContent="TV 04 · Dados confirmados às "+new Date(now).toLocaleTimeString("pt-BR",{timeZone:tz})+" · Indicadores agregados · Sem dados nominais";}catch{label.textContent="";status.textContent="Indicadores indisponíveis: aguardando confirmação da base no servidor.";const msg=document.createElement("p");msg.textContent="Aguardando sincronização do SIGMA…";grid.append(msg);}lastRender=now;}
+ function renderIndicators(){grid.replaceChildren();const now=Date.now();let w;try{w=frame.contentWindow;if(!w?.hsjAuthReady||w.hsjSnapshotServidorConfirmado!==true||w.multiusuarioStatus!=="sincronizado"||!w.navigator.onLine||!["Administrador","Operador"].includes(w.usuarioAtual?.perfil))throw Error("Fonte indisponível");const m=metrics(w,now,pend);for(const [name,value,note,tone] of m.cards){const box=document.createElement("article");box.className="ti-card";box.dataset.tone=tone;for(const [tag,text] of [["span",name],["strong",value],["small",note]]){const n=document.createElement(tag);n.textContent=text;box.append(n);}grid.append(box);}label.textContent="Situação atual · "+m.today.split("-").reverse().join("/");status.textContent="TV 05 · Dados confirmados às "+new Date(now).toLocaleTimeString("pt-BR",{timeZone:tz})+" · Indicadores agregados · Sem dados nominais";}catch{label.textContent="";status.textContent="Indicadores indisponíveis: aguardando confirmação da base no servidor.";const msg=document.createElement("p");msg.textContent="Aguardando sincronização do SIGMA…";grid.append(msg);}lastRender=now;}
  function reset(){started=performance.now();showBeds();}
  function tick(){
   if(!screen.classList.contains("active")||document.hidden){if(started!==null){started=null;manualUntil=0;showBeds(true);}if(pendUnsub||pend)stopPend();countdown.textContent="";return;}
@@ -957,7 +956,7 @@ function setup(){
   if(paused){if(phase!=="beds")showBeds();countdown.textContent="Pausada";return;}
   const elapsed=performance.now()-started,within=elapsed%(BED_MS+IND_MS),next=phaseAt(elapsed);
   if(next==="indicators"){if(phase!==next){showIndicators();}else if(Date.now()-lastRender>=1000)renderIndicators();countdown.textContent="Leitos em "+Math.ceil((BED_MS+IND_MS-within)/1000)+"s";}
-  else{if(phase!==next)showBeds();countdown.textContent="TV 04 · Indicadores em "+Math.ceil((BED_MS-within)/1000)+"s";}
+  else{if(phase!==next)showBeds();countdown.textContent="TV 05 · Indicadores em "+Math.ceil((BED_MS-within)/1000)+"s";}
  }
  preview.onclick=()=>{if(!screen.classList.contains("active"))return;lastEdit=0;manualUntil=performance.now()+IND_MS;showIndicators();tick();};
  pause.onclick=()=>{manualUntil=0;paused=!paused;pause.textContent=paused?"▶ Retomar":"⏸ Alternância";pause.setAttribute("aria-pressed",String(paused));reset();tick();};
