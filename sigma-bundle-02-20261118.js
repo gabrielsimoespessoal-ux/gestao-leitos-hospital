@@ -482,6 +482,8 @@ function boot(){
  #hsj-leitos-filtros-compactos select{flex:1;min-width:180px}
  #hsj-leitos-filtros-compactos button{border:1px solid #d3deea;border-radius:8px;background:#f4f8fc;min-height:42px;padding:9px 14px;font-weight:600;color:#19446d;cursor:pointer}
  #painel-setores-detalhado{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px!important;align-items:start}
+ #painel-setores-detalhado.hsj-masonry-ready{grid-template-columns:repeat(var(--hsj-masonry-cols,1),minmax(0,1fr))!important;grid-auto-rows:1px!important;grid-auto-flow:row dense!important;column-gap:12px!important;row-gap:0!important;align-items:start!important;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important}
+ #painel-setores-detalhado.hsj-masonry-ready>.sector-box{grid-column-end:span var(--hsj-masonry-width,1);grid-row-end:span var(--hsj-masonry-height,1);align-self:start!important;justify-self:stretch!important}
  #painel-setores-detalhado .sector-box{width:auto!important;min-width:0!important;margin:0!important;padding:13px!important;background:#fff;border:1px solid #dbe5ef;border-radius:12px;box-shadow:0 3px 12px #17324a0a}
  #painel-setores-detalhado .sector-title-row{gap:8px;margin-bottom:10px!important;align-items:start}
  #painel-setores-detalhado .sector-title-row h3{font-size:15px!important;margin:0 0 3px!important;line-height:1.25}
@@ -522,6 +524,34 @@ function boot(){
  `;
  d.head.appendChild(style);
  const painel=d.getElementById('painel'),grid=d.getElementById('painel-setores-detalhado');
+ // Masonry: medição da altura natural, sem mover elementos ou modificar eventos dos leitos.
+ let masonryFrame=0,masonryObserver=null,observedCards=new Set();
+ const masonryColumns=width=>Math.max(1,Math.min(5,Math.floor((width+12)/(300+12))));
+ function layoutMasonry(){
+  masonryFrame=0;
+  if(!masonryObserver||!grid.isConnected||!painel.classList.contains('active')||grid.clientWidth<1)return;
+  const cols=masonryColumns(grid.clientWidth);
+  const cards=[...grid.children].filter(el=>el.classList.contains('sector-box'));
+  for(const card of observedCards)if(!cards.includes(card)){masonryObserver.unobserve(card);observedCards.delete(card);}
+  const setVar=(el,key,value)=>{const v=String(value);if(el.style.getPropertyValue(key)!==v)el.style.setProperty(key,v);};
+  setVar(grid,'--hsj-masonry-cols',cols);
+  for(const card of cards){
+   if(!observedCards.has(card)){masonryObserver.observe(card);observedCards.add(card);}
+   const total=card.querySelectorAll('.leito-pill').length;
+   setVar(card,'--hsj-masonry-width',cols>=3&&total>=24?2:1);
+  }
+  grid.classList.add('hsj-masonry-ready');
+  // Lê todas as alturas antes de aplicar os spans; inclui o espaço entre cards.
+  const heights=cards.filter(card=>card.getClientRects().length>0).map(card=>[card,Math.max(1,Math.ceil(card.getBoundingClientRect().height+12))]);
+  for(const [card,height] of heights)setVar(card,'--hsj-masonry-height',height);
+ }
+ function queueMasonry(){if(masonryObserver&&!masonryFrame)masonryFrame=w.requestAnimationFrame(layoutMasonry);}
+ if(typeof w.ResizeObserver==='function'){
+  masonryObserver=new w.ResizeObserver(queueMasonry);
+  masonryObserver.observe(grid);
+  w.addEventListener('resize',queueMasonry);
+  w.addEventListener('pagehide',()=>{masonryObserver.disconnect();if(masonryFrame)w.cancelAnimationFrame(masonryFrame);},{once:true});
+ }
  const controls=d.createElement('div');controls.id='hsj-leitos-filtros-compactos';
  controls.innerHTML='<input id="hsj-leitos-pesquisa" type="search" name="sigma_consulta_setor_leito" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Buscar setor ou leito" aria-label="Buscar setor ou leito"><select id="hsj-leitos-setor" aria-label="Selecionar setor"><option value="">Todos os setores</option></select><button type="button" id="hsj-leitos-limpar">Limpar</button>';
  grid.before(controls);
@@ -558,6 +588,7 @@ function boot(){
    });
    c.style.display=(!sector||sector===name)&&(!query||byName||visible>0)?'':'none';
   });
+  queueMasonry();
  }
  const queue=()=>{if(scheduled)return;scheduled=true;setTimeout(refresh,80)};
  new MutationObserver(queue).observe(grid,{childList:true});
