@@ -822,7 +822,7 @@ frame.addEventListener('load',()=>setTimeout(install,600));
 let tries=0;const timer=setInterval(()=>{install();if(frame.contentWindow?.__hsjAuditSafeguards20261028||++tries>100)clearInterval(timer)},250);
 })();
 ;
-;/* FILE: modo TV indicadores 30/5 - integrado TV03 */
+;/* FILE: modo TV indicadores 30/5 - integrado TV04 */
 (()=>{
 'use strict';
 function norm(v){return String(v??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toUpperCase();}
@@ -875,7 +875,7 @@ const tz="America/Maceio";
 const dateFmt=new Intl.DateTimeFormat("en-CA",{timeZone:tz,year:"numeric",month:"2-digit",day:"2-digit"});
 function day(t){const p=Object.fromEntries(dateFmt.formatToParts(t).map(x=>[x.type,x.value]));return p.year+"-"+p.month+"-"+p.day;}
 const num=n=>n==null||!Number.isFinite(n)?"N/D":n.toLocaleString("pt-BR",{maximumFractionDigits:1});
-function metrics(w,now){
+function metrics(w,now,pend=null){
  const m=calculate({setoresData:w.setoresData,basePacientesCadastrados:w.basePacientesCadastrados,transferenciasAtivas:w.transferenciasAtivas},null,w.movimentacoesHistorico||[],now,limits);
  const c=typeof w.hsjSigmaCardioMonitor==="function"?w.hsjSigmaCardioMonitor():null;
  const today=day(now),from=today.slice(0,8)+"01";
@@ -886,7 +886,7 @@ function metrics(w,now){
  ["Transferências pendentes",num(m.transferCount),"Regulação · situação atual","amber"],
  ["Cardiologia pendente",num(c?.total),c?num(c.over24)+" com espera ≥24h":"Fonte não confirmada","red"],
  ["Admissões no mês",num(h?.admissions),"Movimentações contabilizadas","blue"],
- ["Saídas elegíveis no mês",num(h?.exits),"Altas, óbitos e transferências elegíveis","blue"],
+ ["Pendências administrativas",num(pend?.total),pend?num(pend.priority)+" de prioridade alta ou crítica · Plantão":"Passagem de plantão · aguardando confirmação",pend?.total>0?"amber":"blue"],
  ["Permanência média das saídas",h?.stay==null?"N/D":num(h.stay)+" d",h?num(h.stayN)+" saídas com datas válidas":"Histórico não confirmado","blue"],
  ["Leitos em higienização",num(m.clean),num(m.res)+" reservados · "+num(m.blocked)+" bloqueados","amber"]
  ]};
@@ -923,14 +923,33 @@ function setup(){
  const countdown=document.createElement("span");countdown.id="hsj-tv-slide-countdown";const preview=document.createElement("button");preview.type="button";preview.textContent="Indicadores agora";preview.title="Exibir indicadores por 5 segundos";controls.prepend(countdown,preview,pause);
  const grid=slide.querySelector("#hsj-tv-indicator-grid"),label=slide.querySelector("#hsj-tv-indicator-date"),status=slide.querySelector("#hsj-tv-indicator-status");
  let started=null,phase="beds",paused=false,lastRender=0,manualUntil=0,lastEdit=0;
+ let pend=null,pendUnsub=null,pendWindow=null,pendDocument=null,pendEpoch=0,pendRetry=0;
+ function stopPend(){pendEpoch++;if(pendUnsub){pendUnsub();pendUnsub=null;}pend=null;pendWindow=null;pendDocument=null;}
+ function pendAuthorized(w){return w?.hsjAuthReady===true&&w.navigator.onLine&&["Administrador","Operador"].includes(w.usuarioAtual?.perfil);}
+ function syncPend(){
+  const w=frame.contentWindow,d=frame.contentDocument;
+  if(!pendAuthorized(w)||!w.firebaseModules?.onSnapshot||!w.db){if(pendUnsub||pend)stopPend();return;}
+  if(pendDocument!==d||pendWindow!==w){stopPend();pendRetry=0;}
+  if(pendUnsub||Date.now()<pendRetry)return;
+  pendWindow=w;pendDocument=d;const e=++pendEpoch,m=w.firebaseModules;
+  try{pendUnsub=m.onSnapshot(m.doc(w.db,"hospital","pendencias_plantao"),{includeMetadataChanges:true},snap=>{
+   if(e!==pendEpoch||!pendAuthorized(w))return;
+   if(snap.metadata?.fromCache||snap.metadata?.hasPendingWrites){pend=null;return;}
+   const list=snap.exists()?snap.data()?.itens:[];
+   if(!Array.isArray(list)||list.some(x=>!x||typeof x.id!=="string"||!x.id)||new Set(list.map(x=>x.id)).size!==list.length){pend=null;return;}
+   pend={total:list.length,priority:list.filter(x=>["Alta","Crítica"].includes(x.prioridade)).length};
+  },()=>{if(e!==pendEpoch)return;stopPend();pendWindow=w;pendDocument=d;pendRetry=Date.now()+15000;});}
+  catch{stopPend();pendWindow=w;pendDocument=d;pendRetry=Date.now()+15000;}
+ }
  screen.addEventListener("input",e=>{if(e.target.id==="hsj-tv-observacoes-texto")lastEdit=performance.now();});
  function showBeds(immediate=false){phase="beds";slide.dataset.visible="false";slide.setAttribute("aria-hidden","true");if(immediate){grid.replaceChildren();label.textContent="";status.textContent="";}}
  function showIndicators(){phase="indicators";layout();renderIndicators();slide.setAttribute("aria-hidden","false");slide.dataset.visible="true";}
  function layout(){slide.style.top=Math.ceil(header.getBoundingClientRect().bottom-screen.getBoundingClientRect().top+6)+"px";}
- function renderIndicators(){grid.replaceChildren();const now=Date.now();let w;try{w=frame.contentWindow;if(!w?.hsjAuthReady||w.hsjSnapshotServidorConfirmado!==true||w.multiusuarioStatus!=="sincronizado"||!w.navigator.onLine||!["Administrador","Operador"].includes(w.usuarioAtual?.perfil))throw Error("Fonte indisponível");const m=metrics(w,now);for(const [name,value,note,tone] of m.cards){const box=document.createElement("article");box.className="ti-card";box.dataset.tone=tone;for(const [tag,text] of [["span",name],["strong",value],["small",note]]){const n=document.createElement(tag);n.textContent=text;box.append(n);}grid.append(box);}label.textContent="Mês: "+m.from.split("-").reverse().join("/")+" a "+m.today.split("-").reverse().join("/");status.textContent="TV 03 · Dados confirmados às "+new Date(now).toLocaleTimeString("pt-BR",{timeZone:tz})+" · Indicadores agregados · Sem dados nominais";}catch{label.textContent="";status.textContent="Indicadores indisponíveis: aguardando confirmação da base no servidor.";const msg=document.createElement("p");msg.textContent="Aguardando sincronização do SIGMA…";grid.append(msg);}lastRender=now;}
+ function renderIndicators(){grid.replaceChildren();const now=Date.now();let w;try{w=frame.contentWindow;if(!w?.hsjAuthReady||w.hsjSnapshotServidorConfirmado!==true||w.multiusuarioStatus!=="sincronizado"||!w.navigator.onLine||!["Administrador","Operador"].includes(w.usuarioAtual?.perfil))throw Error("Fonte indisponível");const m=metrics(w,now,pend);for(const [name,value,note,tone] of m.cards){const box=document.createElement("article");box.className="ti-card";box.dataset.tone=tone;for(const [tag,text] of [["span",name],["strong",value],["small",note]]){const n=document.createElement(tag);n.textContent=text;box.append(n);}grid.append(box);}label.textContent="Mês: "+m.from.split("-").reverse().join("/")+" a "+m.today.split("-").reverse().join("/");status.textContent="TV 04 · Dados confirmados às "+new Date(now).toLocaleTimeString("pt-BR",{timeZone:tz})+" · Indicadores agregados · Sem dados nominais";}catch{label.textContent="";status.textContent="Indicadores indisponíveis: aguardando confirmação da base no servidor.";const msg=document.createElement("p");msg.textContent="Aguardando sincronização do SIGMA…";grid.append(msg);}lastRender=now;}
  function reset(){started=performance.now();showBeds();}
  function tick(){
-  if(!screen.classList.contains("active")||document.hidden){if(started!==null){started=null;manualUntil=0;showBeds(true);}countdown.textContent="";return;}
+  if(!screen.classList.contains("active")||document.hidden){if(started!==null){started=null;manualUntil=0;showBeds(true);}if(pendUnsub||pend)stopPend();countdown.textContent="";return;}
+  syncPend();
   if(started===null){paused=false;lastEdit=0;manualUntil=0;pause.textContent="⏸ Alternância";pause.setAttribute("aria-pressed","false");reset();}
   const now=performance.now();
   if(manualUntil){if(now<manualUntil){if(phase!=="indicators")showIndicators();countdown.textContent="Leitos em "+Math.ceil((manualUntil-now)/1000)+"s";return;}manualUntil=0;reset();}
@@ -938,13 +957,13 @@ function setup(){
   if(paused){if(phase!=="beds")showBeds();countdown.textContent="Pausada";return;}
   const elapsed=performance.now()-started,within=elapsed%(BED_MS+IND_MS),next=phaseAt(elapsed);
   if(next==="indicators"){if(phase!==next){showIndicators();}else if(Date.now()-lastRender>=1000)renderIndicators();countdown.textContent="Leitos em "+Math.ceil((BED_MS+IND_MS-within)/1000)+"s";}
-  else{if(phase!==next)showBeds();countdown.textContent="TV 03 · Indicadores em "+Math.ceil((BED_MS-within)/1000)+"s";}
+  else{if(phase!==next)showBeds();countdown.textContent="TV 04 · Indicadores em "+Math.ceil((BED_MS-within)/1000)+"s";}
  }
  preview.onclick=()=>{if(!screen.classList.contains("active"))return;lastEdit=0;manualUntil=performance.now()+IND_MS;showIndicators();tick();};
  pause.onclick=()=>{manualUntil=0;paused=!paused;pause.textContent=paused?"▶ Retomar":"⏸ Alternância";pause.setAttribute("aria-pressed",String(paused));reset();tick();};
  new MutationObserver(tick).observe(screen,{attributes:true,attributeFilter:["class"]});
  window.addEventListener("resize",layout);document.addEventListener("fullscreenchange",layout);document.addEventListener("visibilitychange",tick);
- const timer=setInterval(tick,150);window.addEventListener("pagehide",()=>clearInterval(timer),{once:true});tick();return true;
+ const timer=setInterval(tick,150);window.addEventListener("pagehide",()=>{clearInterval(timer);stopPend();},{once:true});tick();return true;
 }
 if(!setup()){let attempts=0;const timer=setInterval(()=>{if(setup()||++attempts>120)clearInterval(timer)},250);}
 
