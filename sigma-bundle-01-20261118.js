@@ -2269,7 +2269,7 @@ try{
        body.prepend(p);
      }
    }else if(warning)warning.remove();
-   const botoes=['hsj-forward-transfer','hsj-save-patient-drawer'];
+   const botoes=['hsj-forward-transfer'];
    botoes.forEach(id=>{const el=d.getElementById(id);if(el&&el.parentElement!==body)body.prepend(el);});
    const hist=[...body.querySelectorAll('button')].find(el=>el.textContent==='Ver histórico do leito');
    if(hist)hist.style.setProperty('display','inline-block','important');
@@ -2378,9 +2378,14 @@ try{
    const salvar=d.getElementById('hsj-save-patient-drawer');
    const reserva=d.getElementById('hsj-confirmar-reserva-admissao');
    if(salvar){
-      const autorizado=['ocupado','reservado'].includes(status);
-      salvar.style.setProperty('display',autorizado?'inline-block':'none','important');
-      salvar.title=autorizado?'Atualiza somente cadastro já vinculado ao leito':'Disponível apenas para leitos ocupados ou reservados';
+      const autorizado=['ocupado','reservado'].includes(status)&&!!String(leito?.prontuario||'').trim()&&['Administrador','Operador'].includes(w.usuarioAtual?.perfil);
+      const busy=salvar.textContent==='Salvando no banco...';
+      const executar=form.querySelector('button[onclick*="executarMovimentacaoLeito"]');
+      if(executar?.parentElement&&salvar.parentElement!==executar.parentElement)executar.parentElement.appendChild(salvar);
+      salvar.hidden=false;
+      salvar.style.setProperty('display','inline-block','important');
+      salvar.disabled=!autorizado||busy;
+      salvar.title=autorizado?'Atualiza somente cadastro já vinculado ao leito':'Sem paciente vinculado ao leito ou sem permissão para editar';
    }
    if(reserva){
       const pode=status==='reservado'&&/^RESERVA-SEM-PR-/i.test(String(leito?.prontuario||''));
@@ -2713,7 +2718,7 @@ if(!drawer||!form)return false;
 if(d.getElementById('hsj-save-patient-drawer'))return true;
 const btn=d.createElement('button');btn.type='button';btn.id='hsj-save-patient-drawer';btn.className='btn btn-success';btn.textContent='Salvar alterações do paciente';btn.style.cssText='background:#0f766e;color:#fff;padding:11px 17px;margin:12px 9px 12px 0;font-weight:700';
 const notice=d.createElement('p');notice.style.cssText='font-size:12px;color:#64748b;margin:0 0 10px';notice.textContent='Salva apenas os dados cadastrais no banco central. Não movimenta nem libera o leito.';
-const actions=form.querySelector('.btn-success')?.parentElement||form;
+const actions=form.querySelector('button[onclick*="executarMovimentacaoLeito"]')?.parentElement||form;
 actions.appendChild(btn);actions.after(notice);
 btn.onclick=async()=>{
  const val=id=>String(d.getElementById(id)?.value||'').trim();
