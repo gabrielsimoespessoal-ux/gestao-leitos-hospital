@@ -306,6 +306,11 @@ style.textContent=`
 #hsj-tv-screen .tv-sector-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #hsj-tv-screen .tv-sector-name{font-weight:800;font-size:clamp(15px,1.55vw,24px)}
 #hsj-tv-screen .tv-sector-count{font-size:12px;color:#bfd0e7;white-space:nowrap}
+#hsj-tv-screen .tv-sector-name{min-width:0;overflow-wrap:anywhere}
+#hsj-tv-screen .tv-sector-meta{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex:0 0 auto;white-space:nowrap}
+#hsj-tv-screen .tv-sector-occupancy{display:inline-flex;align-items:center;justify-content:center;padding:2px 6px;border:1px solid #8dc7e5;border-radius:999px;background:#d9effb;color:#075781;font-size:clamp(10px,.95vw,15px);font-weight:850;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
+#hsj-tv-screen .tv-sector-occupancy[data-transitory=true]{background:#263e56;color:#cbd9e7;border-color:#586e87;font-size:clamp(8px,.75vw,12px)}
+@media(max-width:900px){#hsj-tv-screen .tv-sector-meta{gap:3px}#hsj-tv-screen .tv-sector-count{font-size:9px}#hsj-tv-screen .tv-sector-occupancy{padding:2px 4px}}
 #hsj-tv-screen .tv-beds{display:grid;grid-template-columns:repeat(auto-fill,58px);gap:3px;align-content:start;justify-content:start}
 #hsj-tv-screen .tv-bed{aspect-ratio:1/1;min-width:0;border:2px solid #ffffff3d;border-radius:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px;font-size:clamp(14px,1.15vw,19px);font-weight:850;letter-spacing:.2px;text-align:center}
 #hsj-tv-screen .tv-bed small{font-size:9px;letter-spacing:0;font-weight:750}
@@ -457,6 +462,13 @@ function tooltipForBed(bed,base){
  }
  return status==='disponivel'?'Leito disponível':(statuses[status]||String(bed.status||''));
 }
+function sectorOccupancyBadge(s,beds){
+ const name=String(s.nome||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim();
+ const transitory=s.virtual===true||name.includes('ESPERA VIRTUAL')||name.includes('SALAS OPERATORIAS')||name==='SRPA'||name==='URGENCIA PARTICULAR';
+ const occupied=beds.filter(l=>l.status==='ocupado').length;
+ const percent=beds.length?Math.round(occupied/beds.length*100):0;
+ return {text:transitory?'Área transitória':percent+'% Ocup.',transitory};
+}
 function render(){
  if(!screen.classList.contains('active'))return;
  showClock();let sectors,base={};
@@ -484,9 +496,10 @@ function render(){
  };
  sectorsNode.innerHTML=sectors.map(s=>{
  const beds=Array.isArray(s.leitos)?s.leitos:[];
+ const occupancy=sectorOccupancyBadge(s,beds);
  if(operationalSector(s))beds.forEach(l=>{counts.total++;if(Object.hasOwn(counts,l.status))counts[l.status]++});
  else transitoryTotal+=beds.length;
- return '<article class="tv-sector"><div class="tv-sector-header"><div class="tv-sector-name">'+escapeHtml(s.nome)+'</div><div class="tv-sector-count">'+beds.length+' leitos</div></div><div class="tv-beds">'+beds.map(l=>{const status=Object.hasOwn(statuses,l.status)?l.status:'outro';const detail=bedDetail(l,s,base);const markers=(detail.sex?'<b class="tv-sex">'+detail.sex+'</b>':'')+(detail.isolated?'<b class="tv-iso">ISO</b>':'')+(detail.cc?'<b class="tv-cm">C.C</b>':'')+(detail.pediatric?'<b class="tv-ped">PED</b>':'')+(detail.cardio?'<b class="tv-cardio" aria-label="Cardiologia pendente">♥</b>':'');const sexColor=detail.sex==='♂'?'masculino':detail.sex==='♀'?'feminino':'nao-informado';return '<div class="tv-bed" data-status="'+status+'" data-sex="'+sexColor+'" title="'+escapeHtml(tooltipForBed(l,base))+'"><span class="tv-markers">'+markers+'</span><span class="tv-bed-id">'+escapeHtml(l.n)+'</span></div>'}).join('')+'</div></article>';
+ return '<article class="tv-sector"><div class="tv-sector-header"><div class="tv-sector-name">'+escapeHtml(s.nome)+'</div><div class="tv-sector-meta"><div class="tv-sector-count">'+beds.length+' leitos</div><span class="tv-sector-occupancy" data-transitory="'+occupancy.transitory+'">'+escapeHtml(occupancy.text)+'</span></div></div><div class="tv-beds">'+beds.map(l=>{const status=Object.hasOwn(statuses,l.status)?l.status:'outro';const detail=bedDetail(l,s,base);const markers=(detail.sex?'<b class="tv-sex">'+detail.sex+'</b>':'')+(detail.isolated?'<b class="tv-iso">ISO</b>':'')+(detail.cc?'<b class="tv-cm">C.C</b>':'')+(detail.pediatric?'<b class="tv-ped">PED</b>':'')+(detail.cardio?'<b class="tv-cardio" aria-label="Cardiologia pendente">♥</b>':'');const sexColor=detail.sex==='♂'?'masculino':detail.sex==='♀'?'feminino':'nao-informado';return '<div class="tv-bed" data-status="'+status+'" data-sex="'+sexColor+'" title="'+escapeHtml(tooltipForBed(l,base))+'"><span class="tv-markers">'+markers+'</span><span class="tv-bed-id">'+escapeHtml(l.n)+'</span></div>'}).join('')+'</div></article>';
  }).join('');
  const capacity=counts.total-counts.bloqueado;const rate=capacity?(counts.ocupado/capacity*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
  const vals=[['Leitos efetivos',counts.total],['Ocupados',counts.ocupado],['Disponíveis',counts.disponivel],['Reservados',counts.reservado],['Higienização',counts.higienizacao],['Bloqueados',counts.bloqueado],['Ocupação',rate],['Transitórios (não computados)',transitoryTotal]];
@@ -944,7 +957,7 @@ function setup(){
  function showBeds(immediate=false){phase="beds";slide.dataset.visible="false";slide.setAttribute("aria-hidden","true");if(immediate){grid.replaceChildren();label.textContent="";status.textContent="";}}
  function showIndicators(){phase="indicators";layout();renderIndicators();slide.setAttribute("aria-hidden","false");slide.dataset.visible="true";}
  function layout(){slide.style.top=Math.ceil(header.getBoundingClientRect().bottom-screen.getBoundingClientRect().top+6)+"px";}
- function renderIndicators(){grid.replaceChildren();const now=Date.now();let w;try{w=frame.contentWindow;if(!w?.hsjAuthReady||w.hsjSnapshotServidorConfirmado!==true||w.multiusuarioStatus!=="sincronizado"||!w.navigator.onLine||!["Administrador","Operador"].includes(w.usuarioAtual?.perfil))throw Error("Fonte indisponível");const m=metrics(w,now,pend);for(const [name,value,note,tone] of m.cards){const box=document.createElement("article");box.className="ti-card";box.dataset.tone=tone;for(const [tag,text] of [["span",name],["strong",value],["small",note]]){const n=document.createElement(tag);n.textContent=text;box.append(n);}grid.append(box);}label.textContent="Situação atual · "+m.today.split("-").reverse().join("/");status.textContent="TV 05 · Dados confirmados às "+new Date(now).toLocaleTimeString("pt-BR",{timeZone:tz})+" · Indicadores agregados · Sem dados nominais";}catch{label.textContent="";status.textContent="Indicadores indisponíveis: aguardando confirmação da base no servidor.";const msg=document.createElement("p");msg.textContent="Aguardando sincronização do SIGMA…";grid.append(msg);}lastRender=now;}
+ function renderIndicators(){grid.replaceChildren();const now=Date.now();let w;try{w=frame.contentWindow;if(!w?.hsjAuthReady||w.hsjSnapshotServidorConfirmado!==true||w.multiusuarioStatus!=="sincronizado"||!w.navigator.onLine||!["Administrador","Operador"].includes(w.usuarioAtual?.perfil))throw Error("Fonte indisponível");const m=metrics(w,now,pend);for(const [name,value,note,tone] of m.cards){const box=document.createElement("article");box.className="ti-card";box.dataset.tone=tone;for(const [tag,text] of [["span",name],["strong",value],["small",note]]){const n=document.createElement(tag);n.textContent=text;box.append(n);}grid.append(box);}label.textContent="Situação atual · "+m.today.split("-").reverse().join("/");status.textContent="TV 06 · Dados confirmados às "+new Date(now).toLocaleTimeString("pt-BR",{timeZone:tz})+" · Indicadores agregados · Sem dados nominais";}catch{label.textContent="";status.textContent="Indicadores indisponíveis: aguardando confirmação da base no servidor.";const msg=document.createElement("p");msg.textContent="Aguardando sincronização do SIGMA…";grid.append(msg);}lastRender=now;}
  function reset(){started=performance.now();showBeds();}
  function tick(){
   if(!screen.classList.contains("active")||document.hidden){if(started!==null){started=null;manualUntil=0;showBeds(true);}if(pendUnsub||pend)stopPend();countdown.textContent="";return;}
@@ -956,7 +969,7 @@ function setup(){
   if(paused){if(phase!=="beds")showBeds();countdown.textContent="Pausada";return;}
   const elapsed=performance.now()-started,within=elapsed%(BED_MS+IND_MS),next=phaseAt(elapsed);
   if(next==="indicators"){if(phase!==next){showIndicators();}else if(Date.now()-lastRender>=1000)renderIndicators();countdown.textContent="Leitos em "+Math.ceil((BED_MS+IND_MS-within)/1000)+"s";}
-  else{if(phase!==next)showBeds();countdown.textContent="TV 05 · Indicadores em "+Math.ceil((BED_MS-within)/1000)+"s";}
+  else{if(phase!==next)showBeds();countdown.textContent="TV 06 · Indicadores em "+Math.ceil((BED_MS-within)/1000)+"s";}
  }
  preview.onclick=()=>{if(!screen.classList.contains("active"))return;lastEdit=0;manualUntil=performance.now()+IND_MS;showIndicators();tick();};
  pause.onclick=()=>{manualUntil=0;paused=!paused;pause.textContent=paused?"▶ Retomar":"⏸ Alternância";pause.setAttribute("aria-pressed",String(paused));reset();tick();};
