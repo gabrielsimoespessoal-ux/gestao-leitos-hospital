@@ -236,9 +236,11 @@ $('hc-print').onclick=()=>{
  popup.document.open();popup.document.write(html);popup.document.close();popup.focus();popup.setTimeout(()=>{if(!popup.closed)popup.print()},400);
 };
 render();
-const hearts=new Map();let unsubscribe=null;
+const hearts=new Map();let unsubscribe=null;let sigmaMonitorCardio=null;
 // Expose only a boolean to the authenticated TV renderer, never the request details.
 w.hsjCardioPendenteTV=atendimento=>!isReadOnly()&&!!clean(atendimento)&&hearts.has(clean(atendimento));
+// Acesso local e agregado para o assistente; não altera pedidos nem amplia permissões.
+w.hsjSigmaCardioMonitor=()=>!isReadOnly()&&sigmaMonitorCardio?{...sigmaMonitorCardio}:null;
 function paintHearts(){
  const grid=$('painel-setores-detalhado');if(!grid)return;
  for(const card of grid.querySelectorAll('.sector-box')){
@@ -255,13 +257,14 @@ function paintHearts(){
  }
 }
 function subscribe(){
- if(isReadOnly()){if(unsubscribe){unsubscribe();unsubscribe=null}hearts.clear();paintHearts();return}
+ if(isReadOnly()){sigmaMonitorCardio=null;if(unsubscribe){unsubscribe();unsubscribe=null}hearts.clear();paintHearts();return}
  if(unsubscribe)return;
  unsubscribe=w.firebaseModules.onSnapshot(query(coll,w.firebaseModules.orderBy('criadoEm','desc')),snap=>{
-  if(snap.metadata?.fromCache)return;
+  if(snap.metadata?.fromCache||snap.metadata?.hasPendingWrites){sigmaMonitorCardio=null;return;}
+  let total=0,over24=0,missing=0;const now=Date.now();for(const x of snap.docs){const v=x.data();if(v.especialidade!=='Cardiologia'||!['Enviada','Em avaliação'].includes(v.status))continue;total++;const t=typeof v.criadoEm?.toMillis==='function'?v.criadoEm.toMillis():typeof v.criadoEm==='string'?Date.parse(v.criadoEm):NaN;if(!Number.isFinite(t)||t>now)missing++;else if(now-t>=86400000)over24++;}sigmaMonitorCardio={total,over24,missing,confirmedAt:now};
   const removed=snap.docChanges().filter(x=>x.type==='removed').map(x=>x.doc.id);if(removed.length){removed.forEach(id=>removedIds.add(id));rows=rows.filter(x=>!removedIds.has(x.id));render()}
   hearts.clear();snap.docs.forEach(x=>{const item={id:x.id,...x.data()};if(item.especialidade!=='Cardiologia'||!['Enviada','Em avaliação'].includes(item.status)||!item.atendimento)return;const k=clean(item.atendimento);if(!hearts.has(k))hearts.set(k,[]);hearts.get(k).push(item)});paintHearts();
- },()=>{unsubscribe=null;hearts.clear();paintHearts();message('Não foi possível sincronizar as pendências de Cardiologia.')});
+ },()=>{sigmaMonitorCardio=null;unsubscribe=null;hearts.clear();paintHearts();message('Não foi possível sincronizar as pendências de Cardiologia.')});
 }
 let queued=false;const grid=$('painel-setores-detalhado');
 if(grid)new w.MutationObserver(()=>{if(queued)return;queued=true;w.setTimeout(()=>{queued=false;paintHearts()},100)}).observe(grid,{childList:true,subtree:true});
