@@ -767,7 +767,7 @@ function card(t,done){
  const info='<section class="ct-pane"><div class="ct-meta"><b>Solicitação:</b> '+esc(pretty(t.dataIso||t.data))+'</div><div class="ct-meta"><b>Destino:</b> '+esc(t.destino||'-')+'</div><div class="ct-meta"><b>Perfil:</b> '+esc(t.perfil||'-')+'</div><div class="ct-meta"><b>DUSV:</b> '+esc(t.dusv||'-')+'</div></section>';
  const stage='<section class="ct-pane">'+(done?'<span class="ct-status">✓ Finalizada</span><div class="ct-meta">Conclusão: '+esc(pretty(t.dataFinalizacao))+'</div><div class="ct-meta">'+esc(t.statusFinal||'')+'</div>':progress(t.status))+'</section>';
  const notes='<section class="ct-pane"><div class="ct-meta"><b>Observações</b></div><div class="ct-meta">'+esc(t.pendencias||'Nenhuma')+'</div><div class="ct-meta">Atualizado: '+esc(pretty(t.atualizadoEm||t.dataIso||t.data))+'</div></section>';
- const act=done?'<section class="ct-pane ct-meta">Registro arquivado</section>':'<section class="ct-pane ct-actions"><button data-act="obs" data-id="'+idx+'">✎ Editar observações</button><div class="ct-status-quick"><button type="button" data-act="status" data-id="'+idx+'">☷ Registrar andamento</button><select data-status-select="'+idx+'" aria-label="Selecionar andamento de '+esc(t.paciente||'paciente')+'">'+states.slice(0,4).map(status=>'<option value="'+esc(status)+'" '+(canon(t.status)===status?'selected':'')+'>'+esc(status)+'</option>').join('')+'</select></div><button class="ct-green" data-act="baixa" data-id="'+idx+'">✓ Dar baixa</button><button class="ct-red" data-act="cancel" data-id="'+idx+'">✕ Cancelar</button></section>';
+ const act=done?'<section class="ct-pane ct-meta">Registro arquivado</section>':'<section class="ct-pane ct-actions"><button data-act="obs" data-id="'+idx+'">✎ Editar observações</button><div class="ct-status-quick"><button type="button" data-act="status" data-id="'+idx+'">☷ Registrar andamento</button><select data-status-select="'+idx+'" aria-label="Selecionar andamento de '+esc(t.paciente||'paciente')+'">'+states.slice(0,4).map(status=>'<option value="'+esc(status)+'" '+(canon(t.status)===status?'selected':'')+'>'+esc(status)+'</option>').join('')+'</select></div><button class="ct-green" data-act="baixa" data-id="'+idx+'">✓ Dar baixa</button><button type="button" class="ct-red" data-act="cancel" data-id="'+idx+'" data-cancel-key="'+esc(JSON.stringify(cancelIdentity(t)))+'">✕ Cancelar</button></section>';
  return '<article class="ct-request">'+person+info+stage+notes+act+'</article>';
 }
 function render(){
@@ -786,6 +786,46 @@ function render(){
  $('ct-results').innerHTML=records.length?records.slice(0,150).map(t=>card(t,current==='done')).join(''):'<div class="ct-empty">Nenhum registro encontrado.</div>';
  $('ct-footer').innerHTML='<b>Indicadores de Transferências</b><p class="ct-meta">Este resumo acompanha situações operacionais. Os indicadores oficiais por perfil, origem, destino, período e duração continuam no painel de indicadores abaixo. Cancelamentos não são contabilizados como transferência realizada.</p>';
 }
+// O cancelamento da Central é independente da tabela antiga.
+let cancelBusy=false;
+function cancelIdentity(t){return {atendimento:String(t?.atendimento||''),dataIso:String(t?.dataIso||t?.data||''),paciente:String(t?.paciente||''),status:String(t?.status||''),atualizadoEm:String(t?.atualizadoEm||'')}}
+function sameRequest(t,k){const a=cancelIdentity(t);return a.atendimento===k.atendimento&&a.dataIso===k.dataIso&&a.paciente===k.paciente}
+function canCancel(){return w.hsjAuthReady===true&&w.hsjSnapshotServidorConfirmado===true&&w.multiusuarioStatus==='sincronizado'&&w.navigator.onLine!==false&&['Administrador','Operador'].includes(w.usuarioAtual?.perfil)&&!!w.db&&typeof w.firebaseModules?.runTransaction==='function'}
+async function cancelRequest(k,button){
+ if(cancelBusy)return;
+ if(!canCancel())return w.alert('Cancelamento bloqueado: confirme sua permissão e aguarde a sincronização com o servidor.');
+ if(!k?.atendimento||!k.dataIso||!k.paciente)return w.alert('Identificação da solicitação incompleta. Atualize a lista.');
+ const current=(w.transferenciasAtivas||[]).filter(t=>sameRequest(t,k));
+ if(current.length!==1||JSON.stringify(cancelIdentity(current[0]))!==JSON.stringify(k)){render();return w.alert('Solicitação alterada ou não localizada. Confira a lista atualizada.')}
+ if(!w.confirm('Cancelar a solicitação de transferência de '+k.paciente+'?\n\nApenas a solicitação será retirada da lista de transferências ativas. O paciente permanecerá no mesmo leito, sem alta e sem indicador de transferência realizada.'))return;
+ if(!canCancel())return w.alert('Conexão ou permissão alterada. Nenhum cancelamento foi efetuado.');
+ cancelBusy=true;button.disabled=true;
+ let committed=false;
+ try{
+  const {doc,runTransaction,getDoc}=w.firebaseModules,ref=doc(w.db,'hospital','dados');
+  const editor=w.usuarioAtual?.nome||'usuario';
+  await runTransaction(w.db,async tx=>{
+   const snap=await tx.get(ref);if(!snap.exists())throw Error('Banco central não encontrado.');
+   const state=snap.data();if(!Array.isArray(state.transferenciasAtivas))throw Error('Lista de solicitações indisponível.');
+   const matches=state.transferenciasAtivas.filter(t=>sameRequest(t,k));
+   if(matches.length!==1)throw Error('Solicitação não localizada de forma única ou já encerrada.');
+   if(JSON.stringify(cancelIdentity(matches[0]))!==JSON.stringify(k))throw Error('Solicitação alterada em outro computador. Atualize e confira antes de cancelar.');
+   const rev=Number(state._meta?.revision||0);
+   // Somente a lista ativa e a revisão são alteradas. Nenhuma baixa, alta, movimentação ou indicador.
+   const payload=w.JSON.parse(JSON.stringify({transferenciasAtivas:state.transferenciasAtivas.filter(t=>!sameRequest(t,k)),_meta:{...(state._meta||{}),revision:rev+1,previousRevision:rev,updatedAt:new Date().toISOString(),editor,safeguards:'cancelamento-solicitacao-atomico'}}));
+   tx.update(ref,payload);
+  });
+  committed=true;
+  const snap=await getDoc(ref);
+  if(!snap.exists()||snap.metadata?.fromCache||snap.metadata?.hasPendingWrites)throw Error('Leitura do servidor indisponível.');
+  const active=snap.data().transferenciasAtivas;
+  if(!Array.isArray(active)||active.some(t=>sameRequest(t,k)))throw Error('A lista ainda não confirmou a retirada da solicitação.');
+  // O listener do Firebase mantém a base e os demais computadores sincronizados.
+  w.transferenciasAtivas=active;w.atualizarTabelasTransferencias();render();
+  w.alert('Solicitação cancelada. Nenhum leito, indicador ou transferência realizada foi alterado.');
+ }catch(e){w.alert((committed?'Cancelamento gravado, mas a conferência não foi concluída. Atualize a lista antes de repetir: ':'Cancelamento não confirmado: ')+(e?.message||e))}
+ finally{cancelBusy=false;if(button.isConnected)button.disabled=false}
+}
 async function statusUpdate(t,status){
  if(w.usuarioAtual?.perfil==='Visitante')return w.alert('Sem permissão para alterar status.');
  const before=t.status;
@@ -800,11 +840,11 @@ async function statusUpdate(t,status){
 }
 $('ct-results').addEventListener('click',e=>{
  const button=e.target.closest('button[data-act]');if(!button)return;
+ if(button.dataset.act==='cancel'){let k;try{k=JSON.parse(button.dataset.cancelKey||'')}catch(_){return w.alert('Solicitação não identificada. Atualize a lista.')}return cancelRequest(k,button)}
  const idx=Number(button.dataset.id),t=w.transferenciasAtivas?.[idx];if(!t)return;
  if(button.dataset.act==='baixa'){return w.baixarTransferencia(idx)}
  const tr=$('tabela-transf-ativas')?.rows[idx];
  if(button.dataset.act==='obs'){const b=tr?.querySelector('.hsj-edit-observacoes');return b?b.click():w.alert('Editor indisponível. Atualize o aplicativo.')}
- if(button.dataset.act==='cancel'){const b=tr?.querySelector('.hsj-cancelar-solicitacao');return b?b.click():w.alert('Cancelamento indisponível. Atualize o aplicativo.')}
  if(button.dataset.act==='status'){
   const sel=$('ct-results').querySelector('select[data-status-select="'+idx+'"]');
   if(sel){sel.focus();if(typeof sel.showPicker==='function'){try{sel.showPicker()}catch(_){}}}
