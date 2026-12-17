@@ -20,7 +20,7 @@ function install(){
  const msg=t=>{$('hsjj-status').textContent=t};
  const connected=()=>!!token&&Date.now()<expires&&auth();
  function clearResults(){epoch++;abort?.abort();abort=null;query=null;offset=0;$('hsjj-results').replaceChildren();$('hsjj-detail').replaceChildren();$('hsjj-next').hidden=true;$('hsjj-term').value=''}
- function reset(){clearResults();token='';expires=0;$('hsjj-pass').value='';$('hsjj-email').value='';$('hsjj-login').hidden=false;$('hsjj-query').hidden=true;$('hsjj-disconnect').hidden=true}
+ function reset(){if(imported)clearImport();clearResults();token='';expires=0;$('hsjj-pass').value='';$('hsjj-email').value='';$('hsjj-login').hidden=false;$('hsjj-query').hidden=true;$('hsjj-disconnect').hidden=true}
  function sync(){const ok=auth();item.hidden=!ok;item.style.display=ok?'':'none';shortcut.hidden=!ok;shortcut.style.display=ok?'inline-flex':'none';if(!ok){if(token||query)reset();summary.replaceChildren();summary.style.display='none';imported=null;if(tab.classList.contains('active'))w.switchTab('painel',nav.querySelector('[onclick*="painel"]'));return}if(token&&!connected()){reset();msg('Sessão do JORDANA encerrada. Conecte novamente.')} }
  async function api(path,body,access,signal){const res=await w.fetch(endpoint+path,{method:'POST',headers:{apikey:publicKey,'Content-Type':'application/json',...(access?{Authorization:'Bearer '+access}:{})},body:JSON.stringify(body),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal});if(!res.ok){const e=Error(res.status===401||res.status===403?'Acesso ao JORDANA negado ou sessão expirada.':'Não foi possível consultar o JORDANA.');e.status=res.status;try{const detail=await res.json();e.code=typeof detail.error_code==='string'?detail.error_code:typeof detail.code==='string'?detail.code:''}catch(_){}throw e}return res.json()}
  $('hsjj-auth').onsubmit=async e=>{e.preventDefault();if(!auth())return;const email=$('hsjj-email').value.trim(),password=$('hsjj-pass').value;const btn=e.currentTarget.querySelector('button');if(!email||!password)return;reset();$('hsjj-email').value=email;const current=epoch;abort=new AbortController();const signal=abort.signal;btn.disabled=true;let phase='auth';msg('Autenticando no JORDANA...');try{const data=await api('/auth/v1/token?grant_type=password',{email,password},'',signal);if(current!==epoch||!auth())return;if(!data.access_token)throw Error('Não foi possível conectar.');token=data.access_token;expires=Date.now()+Math.min(15*60,Math.max(1,Number(data.expires_in)||3600))*1000;phase='consulta';msg('Login confirmado. Verificando a autorização de consulta...');await api('/rest/v1/rpc/hsj_sigma_buscar_jordana',{p_mode:'nome',p_query:'HSJ-SIGMA-VERIFICACAO-SEM-RESULTADOS-20261211',p_offset:0},token,signal);if(current!==epoch||!connected())return;$('hsjj-login').hidden=true;$('hsjj-query').hidden=false;$('hsjj-disconnect').hidden=false;msg('Conectado. Selecione a busca desejada.')}catch(err){if(current===epoch){reset();$('hsjj-email').value=email;let reason;if(!err.status){reason=err.name==='TypeError'?'Falha de comunicação com o JORDANA. Confira a conexão e tente novamente.':'Não foi possível validar a resposta do JORDANA. Tente novamente.'}else if(phase==='auth'){if(err.code==='invalid_credentials')reason='E-mail ou senha do JORDANA não reconhecidos. Teste sua conta diretamente no JORDANA.';else if(err.code==='email_not_confirmed')reason='O e-mail da conta do JORDANA ainda não foi confirmado.';else if(err.status===429)reason='Muitas tentativas de login. Aguarde e tente novamente.';else if(err.status>=500)reason='O serviço de login do JORDANA está indisponível no momento.';else reason='O login do JORDANA foi recusado (HTTP '+err.status+'). Teste sua conta diretamente no JORDANA.'}else{if(err.status===401||err.status===403||err.code==='42501')reason='Login confirmado, mas a autorização de consulta foi negada. Confirme se seu acesso ao JORDANA está aprovado.';else reason='Login confirmado, mas a consulta de integração falhou (HTTP '+err.status+'). Informe esta mensagem ao suporte.'}msg(reason)}}finally{btn.disabled=false;$('hsjj-pass').value=''}};
@@ -45,21 +45,72 @@ function install(){
  const btn=(label,action)=>{const b=textNode('button',label,div);b.type='button';b.className='btn';b.style.margin='8px 8px 0 0';b.onclick=()=>fill(p,action,sec.value,bed.value)};
  btn('Preparar admissão','Admissão');btn('Preparar reserva de leito','Reservado');if(p.stage==='mapa_cirurgico'&&!['SUSPENSA','SUSPENSO','REALIZADA','CANCELADA','CANCELADO'].includes(norm(p.patient_status)))btn('Preparar reserva cirúrgica','Reserva Cirúrgica Eletiva');
  }
- function fill(p,action,sector,bed){if(!connected()||!ready())return msg('Aguarde a sincronização do painel e confirme a sessão.');if(!available(sector,bed))return msg('Selecione um leito disponível ou atualize a consulta.');if(activeMatches(p).length){msg('Possível duplicidade. Consulte o painel existente.');return}if(!w.confirm('Confirme nome, data de nascimento e CPF/IDS do paciente antes de preencher o formulário. Isso não salva nem movimenta leito.'))return;const ids=['mov-atendimento','mov-paciente','mov-nascimento','mov-sexo','mov-acao','mov-setor','mov-leito'];if(ids.some(k=>!$(k))){msg('Formulário de movimentação não disponível.');return}
- if(($('mov-paciente').value||$('mov-atendimento').value)&&!w.confirm('Substituir os dados ainda não salvos do formulário atual?'))return;
- const home=[...nav.querySelectorAll('.nav-item')].find(n=>(n.getAttribute('onclick')||'').includes("'painel'"));w.switchTab('painel',home);if(!ready()||!available(sector,bed))return w.alert('Leito alterado. Confira o painel.');w.abrirHistoricoPacienteLeito(sector,bed);
- const drawer=d.getElementById('hsj-drawer-wrap');if(!drawer||drawer.style.display==='none'||$('mov-setor').value!==sector||String($('mov-leito').value)!==String(bed)){w.alert('Não foi possível abrir o formulário desse leito. Nenhum registro foi salvo.');return}
- const set=(k,v)=>{if($(k))$(k).value=v??''};set('mov-acao',action);$('mov-acao').dispatchEvent(new w.Event('change',{bubbles:true}));set('mov-atendimento','');set('mov-paciente',p.patient_name);set('mov-nascimento',iso(p.birth_date));set('mov-sexo',norm(p.sex)==='FEMININO'?'Feminino':norm(p.sex)==='MASCULINO'?'Masculino':'');set('mov-perfil-vaga','');set('mov-origem','');set('mov-convenio','');set('mov-setor',sector);if(typeof w.atualizarSelectLeitosMov==='function')w.atualizarSelectLeitosMov();set('mov-leito',String(bed));set('mov-previsao-alta-paciente','');set('mov-precaucao','Nenhuma');set('mov-observacoes','');set('mov-medico','');set('mov-data-cirurgia','');set('mov-procedimento','');
- if(action==='Reserva Cirúrgica Eletiva'){const select=$('mov-medico');const match=[...(select?.options||[])].find(o=>norm(o.value)===norm(p.surgeon));if(match)set('mov-medico',match.value);if(iso(p.surgery_date)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(p.scheduled_time||''))set('mov-data-cirurgia',p.surgery_date+'T'+p.scheduled_time);set('mov-procedimento',p.procedure_name||'')}
- summary.replaceChildren();summary.style.display='block';textNode('strong','Importação JORDANA — confira antes de salvar',summary);const r=reservations(p.map_reservations);fieldText(summary,'Especialidade / médico',[p.specialty,p.surgeon].filter(Boolean).join(' / '));fieldText(summary,'Procedimento / data',[p.procedure_name,displayDate(p.surgery_date),p.scheduled_time].filter(Boolean).join(' / '));fieldText(summary,'UTI / sangue / internação antecipada',[r.uti,r.sangue,r.early].join(' / '));textNode('p','Confira o leito escolhido e informe prontuário real (obrigatório na admissão), perfil, convênio, origem e demais campos necessários. Nenhum dado foi gravado. CPF, IDS e telefone ficam disponíveis apenas na consulta do JORDANA.',summary);
- imported={name:p.patient_name,birth:iso(p.birth_date)};const close=textNode('button','Limpar referência',summary);close.type='button';close.className='btn';close.onclick=()=>{imported=null;summary.replaceChildren();summary.style.display='none'};
- $('mov-atendimento').focus();
+ function clearImport(){imported=null;summary.replaceChildren();summary.style.display='none'}
+ function sameImportContext(draft){return imported===draft&&ready()&&connected()&&d.getElementById('hsj-drawer-wrap')?.style.display==='flex'&&$('mov-setor')?.value===draft.sector&&String($('mov-leito')?.value)===draft.bed&&available(draft.sector,draft.bed)}
+ function sexValue(value){const key=norm(value);return ['F','FEMININO','FEMALE'].includes(key)?'Feminino':['M','MASCULINO','MALE'].includes(key)?'Masculino':''}
+ function applyImport(draft){
+  if(!sameImportContext(draft))return false;
+  const p=draft.patient,action=draft.action;
+  const set=(id,value)=>{const el=$(id);if(el)el.value=value??''};
+  const actionEl=$('mov-acao');if(![...actionEl.options].some(o=>o.value===action))return false;
+  // Rotinas do painel podem reconstruir os seletores ao alterar a ação.
+  // Conclua essas rotinas antes de escrever os dados de identidade.
+  set('mov-acao',action);actionEl.dispatchEvent(new w.Event('change',{bubbles:true}));
+  if(typeof w.atualizarSelectLeitosMov==='function')w.atualizarSelectLeitosMov();
+  set('mov-leito',draft.bed);
+  if(!sameImportContext(draft))return false;
+  if(action==='Reserva Cirúrgica Eletiva'){
+   const medico=$('mov-medico'),match=[...(medico?.options||[])].find(o=>norm(o.value)===norm(p.surgeon)||norm(o.textContent)===norm(p.surgeon));
+   set('mov-medico',match?.value||'');
+   const hora=String(p.scheduled_time||'').slice(0,5);
+   set('mov-data-cirurgia',iso(p.surgery_date)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)?p.surgery_date+'T'+hora:'');
+   set('mov-procedimento',p.procedure_name||'');
+  }
+  set('mov-paciente',String(p.patient_name||'').trim());
+  set('mov-nascimento',iso(p.birth_date));
+  set('mov-sexo',sexValue(p.sex));
+  return importFieldsMatch(draft);
+ }
+ function importFieldsMatch(draft){const p=draft.patient;return $('mov-acao')?.value===draft.action&&norm($('mov-paciente')?.value)===norm(p.patient_name)&&$('mov-nascimento')?.value===iso(p.birth_date)&&$('mov-sexo')?.value===sexValue(p.sex)}
+ function showImportState(draft){if(imported!==draft)return;const correct=sameImportContext(draft)&&importFieldsMatch(draft);draft.notice.textContent=correct?'Dados disponíveis preenchidos. Confira nome, nascimento, sexo e ação antes de salvar.':'Atenção: confira os campos. Se algum dado importado estiver em branco, use Preencher dados novamente.';draft.notice.style.color=correct?'#166534':'#9a3412'}
+ function retryImport(draft){if(!sameImportContext(draft)||draft.touched)return;if(!importFieldsMatch(draft))applyImport(draft);showImportState(draft)}
+ function fill(p,action,sector,bed){
+  if(!connected()||!ready())return msg('Aguarde a sincronização do painel e confirme a sessão.');
+  if(!available(sector,bed))return msg('Selecione um leito disponível ou atualize a consulta.');
+  if(activeMatches(p).length){msg('Possível duplicidade. Consulte o painel existente.');return}
+  if(!String(p.patient_name||'').trim()){msg('Cadastro sem nome. Confira o paciente no JORDANA.');return}
+  if(!w.confirm('Confirme nome, data de nascimento e CPF/IDS do paciente antes de preencher o formulário. Isso não salva nem movimenta leito.'))return;
+  const ids=['mov-atendimento','mov-paciente','mov-nascimento','mov-sexo','mov-acao','mov-setor','mov-leito'];if(ids.some(k=>!$(k))){msg('Formulário de movimentação não disponível.');return}
+  if(($('mov-paciente').value||$('mov-atendimento').value)&&!w.confirm('Substituir os dados ainda não salvos do formulário atual?'))return;
+  clearImport();
+  const home=[...nav.querySelectorAll('.nav-item')].find(n=>(n.getAttribute('onclick')||'').includes("'painel'"));w.switchTab('painel',home);
+  if(!ready()||!available(sector,bed))return w.alert('Leito alterado. Confira o painel.');
+  w.abrirHistoricoPacienteLeito(sector,bed);
+  const drawer=$('hsj-drawer-wrap');if(!drawer||drawer.style.display!=='flex'||$('mov-setor').value!==sector||String($('mov-leito').value)!==String(bed)){w.alert('Não foi possível abrir o formulário desse leito. Nenhum registro foi salvo.');return}
+  for(const id of ['mov-atendimento','mov-perfil-vaga','mov-origem','mov-convenio','mov-previsao-alta-paciente','mov-precaucao','mov-observacoes','mov-medico','mov-data-cirurgia','mov-procedimento']){if($(id))$(id).value=''}
+  summary.replaceChildren();summary.style.display='block';textNode('strong','Importação JORDANA — confira antes de salvar',summary);
+  fieldText(summary,'Paciente',p.patient_name);fieldText(summary,'Nascimento / sexo',[displayDate(p.birth_date),sexValue(p.sex)||'Não informado'].join(' / '));
+  const r=reservations(p.map_reservations);fieldText(summary,'Especialidade / médico',[p.specialty,p.surgeon].filter(Boolean).join(' / '));fieldText(summary,'Procedimento / data',[p.procedure_name,displayDate(p.surgery_date),p.scheduled_time].filter(Boolean).join(' / '));fieldText(summary,'UTI / sangue / internação antecipada',[r.uti,r.sangue,r.early].join(' / '));
+  const notice=textNode('p','Preenchendo formulário...',summary);notice.setAttribute('role','status');notice.style.fontWeight='600';
+  textNode('p','Informe o prontuário real (obrigatório na admissão), perfil, convênio, origem e demais campos necessários. Nenhum dado foi gravado. CPF, IDS e telefone ficam disponíveis apenas na consulta do JORDANA.',summary);
+  const draft={patient:p,action,sector,bed:String(bed),notice,touched:false};imported=draft;
+  const reapply=textNode('button','Preencher dados novamente',summary);reapply.type='button';reapply.className='btn';reapply.style.marginRight='8px';reapply.onclick=()=>{if(!sameImportContext(draft))return w.alert('O leito ou a sessão mudou. Faça uma nova importação.');if(!w.confirm('Reaplicar nome, nascimento, sexo e ação importados para este mesmo leito? Confira a identidade antes de salvar.'))return;applyImport(draft);showImportState(draft)};
+  const close=textNode('button','Limpar referência',summary);close.type='button';close.className='btn';close.onclick=clearImport;
+  applyImport(draft);showImportState(draft);
+  // Verificações limitadas à abertura: não sobrescrevem edição do operador,
+  // não reabrem o painel e não executam nenhuma movimentação.
+  for(const delay of [0,120,400,900,1600])w.setTimeout(()=>retryImport(draft),delay);
+  $('mov-atendimento')?.focus();
  }
  async function fetchResults(params,append=false){if(!connected()){reset();msg('Conecte ao JORDANA novamente.');return}abort?.abort();abort=new AbortController();const signal=abort.signal,current=++epoch;query=params;if(!append){offset=0;$('hsjj-results').replaceChildren();$('hsjj-detail').replaceChildren()}$('hsjj-next').hidden=true;msg('Consultando registros...');try{const rows=await api('/rest/v1/rpc/hsj_sigma_buscar_jordana',{...params,p_offset:offset},token,signal);if(current!==epoch||!connected()||!tab.classList.contains('active'))return;if(!Array.isArray(rows))throw Error('Resposta inválida');const list=$('hsjj-results');for(const p of rows.slice(0,50)){const row=d.createElement('div');row.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px;margin:6px 0;border:1px solid #dbe3ed;border-radius:8px;background:white';const col=d.createElement('div');textNode('strong',p.patient_name||'Nome não informado',col);textNode('p',[p.specialty,p.surgeon,displayDate(p.surgery_date),p.scheduled_time,p.patient_status].filter(Boolean).join(' • '),col);row.append(col);const b=textNode('button','Conferir / importar',row);b.className='btn';b.type='button';b.onclick=()=>showDetail(p);list.append(row)}msg(rows.length?'Resultados carregados. Confira a identidade antes de importar.':'Nenhum registro encontrado.');if(rows.length>50){offset+=50;$('hsjj-next').hidden=false}}catch(err){if(current!==epoch)return;if(err.status===401||err.status===403)reset();msg(err.message||'Falha na consulta.')} }
  $('hsjj-search').onsubmit=e=>{e.preventDefault();const mode=$('hsjj-mode').value,q=$('hsjj-term').value.trim();if(mode==='nome'&&q.length<3||mode==='cpf'&&q.replace(/\D/g,'').length!==11||mode==='ids'&&q.length<2){msg('Informe nome com ao menos 3 caracteres, CPF completo ou IDS.');return}fetchResults({p_mode:mode,p_query:q})};
  $('hsjj-map').onsubmit=e=>{e.preventDefault();const from=$('hsjj-from').value,to=$('hsjj-to').value;if(!iso(from)||!iso(to)||to<from||(new Date(to)-new Date(from))/86400000>31){msg('Informe período de até 32 dias.');return}fetchResults({p_mode:'mapa',p_from:from,p_to:to})};$('hsjj-next').onclick=()=>{if(query)fetchResults(query,true)};
- const oldSwitch=w.switchTab;w.switchTab=function(id,el){if(id===tab.id&&!auth())return;if(id!==tab.id){clearResults();if(!token){$('hsjj-email').value='';$('hsjj-pass').value=''}}return oldSwitch.apply(this,arguments)};
- d.addEventListener('input',e=>{if(imported&&['mov-paciente','mov-nascimento','mov-atendimento'].includes(e.target?.id)){if(norm($('mov-paciente').value)!==norm(imported.name)||$('mov-nascimento').value!==imported.birth){imported=null;summary.replaceChildren();summary.style.display='none'}}});
+ const oldSwitch=w.switchTab;w.switchTab=function(id,el){if(id===tab.id&&!auth())return;if(id!=='painel'&&imported)clearImport();if(id!==tab.id){clearResults();if(!token){$('hsjj-email').value='';$('hsjj-pass').value=''}}return oldSwitch.apply(this,arguments)};
+ function onImportEdit(e){if(!imported||!e.isTrusted||!form.contains(e.target))return;const draft=imported;draft.touched=true;if(['mov-setor','mov-leito'].includes(e.target.id)){clearImport();return}showImportState(draft)}
+ d.addEventListener('input',onImportEdit,true);d.addEventListener('change',onImportEdit,true);
+ d.addEventListener('click',e=>{if(imported&&(e.target.closest?.('#hsj-bed-close')||e.target===$('hsj-drawer-wrap')))clearImport()},true);
+ d.addEventListener('keydown',e=>{if(e.key==='Escape'&&imported)clearImport()},true);
+ w.setInterval(()=>{if(imported){if(!sameImportContext(imported))clearImport();else showImportState(imported)}},1000);
  w.addEventListener('pagehide',reset);w.setInterval(sync,1500);reset();sync();return true
 }
 frame.addEventListener('load',install);install();const timer=setInterval(()=>{if(install())clearInterval(timer)},1000);setTimeout(()=>clearInterval(timer),30000);
