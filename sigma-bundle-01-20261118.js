@@ -215,47 +215,21 @@
 
       // Para admissão, permite selecionar a própria reserva do prontuário informado.
       // A transação original valida novamente prontuário e estado no Firebase.
-      const atualizarLeitosOriginal=w.atualizarSelectLeitosMov;
-      if(typeof atualizarLeitosOriginal==='function'){
-        function oferecerReservaPropria(){
-          const setorNome=d.getElementById('mov-setor')?.value;
-          const pr=String(d.getElementById('mov-atendimento')?.value||'').trim();
-          const acao=d.getElementById('mov-acao')?.value;
-          const select=d.getElementById('mov-leito');
-          if(!select||acao!=='Admissão'||!pr)return;
-          const setor=w.setoresData.find(x=>x.nome===setorNome);
-          if(!setor)return;
-          const reservas=(setor.leitos||[]).filter(l=>l.status==='reservado'&&String(l.prontuario||'').trim()===pr);
-          if(!reservas.length)return;
-          const atual=select.value;
-          for(const l of reservas){
-            if(!Array.from(select.options).some(o=>o.value===String(l.n))){
-              const option=d.createElement('option');
-              option.value=String(l.n);
-              option.textContent='Leito '+l.n+' (reservado para este paciente — confirmar internação)';
-              select.appendChild(option);
-            }
-          }
-          const reservado=reservas.find(l=>String(l.n)===String(atual))||reservas[0];
-          select.value=String(reservado.n);
-        }
-        w.atualizarSelectLeitosMov=function(){
-          const retorno=atualizarLeitosOriginal.apply(this,arguments);
-          oferecerReservaPropria();
-          return retorno;
-        };
-        const prInput=d.getElementById('mov-atendimento');
-        if(prInput)prInput.addEventListener('input',()=>setTimeout(oferecerReservaPropria,0));
-        const acaoInput=d.getElementById('mov-acao');
-        if(acaoInput)acaoInput.addEventListener('change',()=>setTimeout(()=>w.atualizarSelectLeitosMov(),0));
-        const setorInput=d.getElementById('mov-setor');
-        if(setorInput)setorInput.addEventListener('change',()=>setTimeout(oferecerReservaPropria,0));
-        const obs=new MutationObserver(()=>oferecerReservaPropria());
+      // A função nativa agora inclui a reserva do próprio prontuário na lista,
+      // sem reconstruir as opções a cada sincronização. Somente ações do usuário
+      // podem selecionar automaticamente a reserva correspondente.
+      function oferecerReservaPropria(){
+        w.atualizarSelectLeitosMov?.();
+        const setorNome=d.getElementById('mov-setor')?.value;
+        const pr=String(d.getElementById('mov-atendimento')?.value||'').trim();
         const select=d.getElementById('mov-leito');
-        // Observar somente abertura/preenchimento do formulário, evitando loops.
-        const drawer=d.getElementById('hsj-drawer-wrap');
-        if(drawer)obs.observe(drawer,{attributes:true,attributeFilter:['style']});
-        oferecerReservaPropria();
+        if(!select||d.getElementById('mov-acao')?.value!=='Admissão'||!pr)return;
+        const reservas=(w.setoresData.find(x=>x.nome===setorNome)?.leitos||[])
+          .filter(l=>l.status==='reservado'&&String(l.prontuario||'').trim()===pr);
+        if(reservas.length&&!reservas.some(l=>String(l.n)===select.value))select.value=String(reservas[0].n);
+      }
+      for(const [id,event] of [['mov-atendimento','input'],['mov-acao','change'],['mov-setor','change']]){
+        d.getElementById(id)?.addEventListener(event,e=>{if(e.isTrusted)oferecerReservaPropria()});
       }
 
       aplicarExtras();
@@ -2207,17 +2181,18 @@ try{
  aviso.textContent='O formulário não está visível. Tente fechar e reabrir esta janela. Nenhuma movimentação foi realizada.';
  d.getElementById('hsj-drawer-head').after(aviso);
  // Recupera o formulário quando estilos de outras abas o ocultam.
+ const setStyle=(el,k,v,p='')=>{if(el.style.getPropertyValue(k)!==v||el.style.getPropertyPriority(k)!==p)el.style.setProperty(k,v,p)};
  function restaurarFormulario(){
    const body=d.getElementById('hsj-drawer-body');
    const formulario=d.getElementById('box-form-mov');
    if(!body||!formulario)return;
    if(formulario.parentElement!==body)body.appendChild(formulario);
-   formulario.style.setProperty('display','block','important');
-   formulario.style.setProperty('visibility','visible','important');
-   formulario.style.setProperty('opacity','1','important');
-   body.style.setProperty('display','block','important');
-   body.style.setProperty('visibility','visible','important');
-   body.style.setProperty('min-height','250px');
+   setStyle(formulario,'display','block','important');
+   setStyle(formulario,'visibility','visible','important');
+   setStyle(formulario,'opacity','1','important');
+   setStyle(body,'display','block','important');
+   setStyle(body,'visibility','visible','important');
+   setStyle(body,'min-height','250px');
  }
  restaurarFormulario();
  // Reparação defensiva: outros módulos podem mover ou ocultar o formulário depois da abertura.
@@ -2231,35 +2206,35 @@ try{
    // Alguns estilos globais escondem descendentes do painel com regras !important.
    // Forçar toda a cadeia visual, sem alterar qualquer dado hospitalar.
    [wrap,d.getElementById('hsj-drawer'),body,formulario].filter(Boolean).forEach(el=>{
-     el.style.setProperty('visibility','visible','important');
-     el.style.setProperty('opacity','1','important');
+     setStyle(el,'visibility','visible','important');
+     setStyle(el,'opacity','1','important');
    });
-   body.style.setProperty('display','block','important');
-   body.style.setProperty('height','auto','important');
-   body.style.setProperty('overflow','visible','important');
-   formulario.style.setProperty('display','block','important');
-   formulario.style.setProperty('position','relative','important');
-   formulario.style.setProperty('height','auto','important');
-   formulario.style.setProperty('max-height','none','important');
-   formulario.style.setProperty('overflow','visible','important');
+   setStyle(body,'display','block','important');
+   setStyle(body,'height','auto','important');
+   setStyle(body,'overflow','visible','important');
+   setStyle(formulario,'display','block','important');
+   setStyle(formulario,'position','relative','important');
+   setStyle(formulario,'height','auto','important');
+   setStyle(formulario,'max-height','none','important');
+   setStyle(formulario,'overflow','visible','important');
    formulario.querySelectorAll('.form-grid,.form-group,h3,button').forEach(el=>{
-     el.style.setProperty('visibility','visible','important');
-     el.style.setProperty('opacity','1','important');
+     setStyle(el,'visibility','visible','important');
+     setStyle(el,'opacity','1','important');
    });
    const grid=formulario.querySelector('.form-grid');
-   if(grid)grid.style.setProperty('display','grid','important');
+   if(grid)setStyle(grid,'display','grid','important');
    // Corrige a ocultação causada por regras em elementos ancestrais do formulário.
    let pai=formulario.parentElement;
    while(pai&&pai!==d.body){
      if(pai!==wrap){
-       pai.style.setProperty('visibility','visible','important');
-       pai.style.setProperty('opacity','1','important');
-       if(pai===body)pai.style.setProperty('display','block','important');
+       setStyle(pai,'visibility','visible','important');
+       setStyle(pai,'opacity','1','important');
+       if(pai===body)setStyle(pai,'display','block','important');
      }
      pai=pai.parentElement;
    }
    const aviso=d.getElementById('hsj-drawer-diagnostico');
-   if(aviso)aviso.style.display=(formulario.getClientRects().length===0||formulario.getBoundingClientRect().height<50)?'block':'none';
+   if(aviso)setStyle(aviso,'display',(formulario.getClientRects().length===0||formulario.getBoundingClientRect().height<50)?'block':'none');
    const warning=d.getElementById('hsj-drawer-recovery-warning');
    if(!formulario.querySelector('#mov-acao')||!formulario.querySelector('#mov-leito')){
      if(!warning){
@@ -2271,10 +2246,9 @@ try{
    }else if(warning)warning.remove();
    const botoes=['hsj-forward-transfer'];
    botoes.forEach(id=>{const el=d.getElementById(id);if(el&&el.parentElement!==body)body.prepend(el);});
-   const hist=[...body.querySelectorAll('button')].find(el=>el.textContent==='Ver histórico do leito');
-   if(hist)hist.style.setProperty('display','inline-block','important');
+   // A visibilidade dos botões de histórico é controlada exclusivamente por organizarAcoes.
  }
- setInterval(garantirConteudoVisivel,450);
+
 
  // Recuperação do formulário quando regras legadas deixam os campos invisíveis.
  const cssFix=d.createElement('style');
@@ -2297,20 +2271,20 @@ try{
      aviso.textContent='O formulário de movimentação não carregou corretamente. Nenhuma alteração foi feita no leito. Feche e atualize o aplicativo.';
      body.prepend(aviso);
    }
-   f.style.setProperty('display','block','important');
-   f.style.setProperty('content-visibility','visible','important');
-   f.style.setProperty('visibility','visible','important');
-   const grid=f.querySelector('.form-grid');if(grid)grid.style.setProperty('display','grid','important');
+   setStyle(f,'display','block','important');
+   setStyle(f,'content-visibility','visible','important');
+   setStyle(f,'visibility','visible','important');
+   const grid=f.querySelector('.form-grid');if(grid)setStyle(grid,'display','grid','important');
  }
- setInterval(checarJanela,700);
+
  // Repara também quando outro script altera o conteúdo sem modificar o estilo da janela.
- const observerConteudo=new MutationObserver(()=>{if(wrap.style.display==='flex')garantirConteudoVisivel();});
+ const observerConteudo=new MutationObserver(()=>{if(wrap.style.display==='flex'&&form.parentElement!==d.getElementById('hsj-drawer-body'))garantirConteudoVisivel();});
  observerConteudo.observe(d.body,{childList:true,subtree:false});
  const observerForm=new MutationObserver(()=>{
    if(wrap.style.display==='flex'){
      const el=d.getElementById('box-form-mov');
      if(el&&el.parentElement!==d.getElementById('hsj-drawer-body'))restaurarFormulario();
-     else if(el&&getComputedStyle(el).display==='none')restaurarFormulario();
+     else if(el&&w.getComputedStyle(el).display==='none')restaurarFormulario();
    }
  });
  observerForm.observe(wrap,{attributes:true,attributeFilter:['style']});
@@ -2371,6 +2345,9 @@ try{
  function organizarAcoes(){
    const body=d.getElementById('hsj-drawer-body'),form=d.getElementById('box-form-mov');
    if(!body||!form)return;
+   const prop=(el,k,v)=>{if(el[k]!==v)el[k]=v};
+   const display=(el,v)=>{if(el.style.getPropertyValue('display')!==v||el.style.getPropertyPriority('display')!=='important')el.style.setProperty('display',v,'important')};
+   const clearDisplay=el=>{if(el.style.getPropertyValue('display'))el.style.removeProperty('display')};
    const setor=d.getElementById('mov-setor')?.value;
    const numero=d.getElementById('mov-leito')?.value;
    const leito=w.setoresData?.find(s=>s.nome===setor)?.leitos?.find(l=>String(l.n)===String(numero));
@@ -2382,14 +2359,14 @@ try{
       const busy=salvar.textContent==='Salvando no banco...';
       const executar=form.querySelector('button[onclick*="executarMovimentacaoLeito"]');
       if(executar?.parentElement&&salvar.parentElement!==executar.parentElement)executar.parentElement.appendChild(salvar);
-      salvar.hidden=false;
-      salvar.style.setProperty('display','inline-block','important');
-      salvar.disabled=!autorizado||busy;
-      salvar.title=autorizado?'Atualiza somente cadastro já vinculado ao leito':'Sem paciente vinculado ao leito ou sem permissão para editar';
+      prop(salvar,'hidden',false);
+      display(salvar,'inline-block');
+      prop(salvar,'disabled',!autorizado||busy);
+      prop(salvar,'title',autorizado?'Atualiza somente cadastro já vinculado ao leito':'Sem paciente vinculado ao leito ou sem permissão para editar');
    }
    if(reserva){
       const pode=status==='reservado'&&/^RESERVA-SEM-PR-/i.test(String(leito?.prontuario||''));
-      reserva.style.setProperty('display',pode?'inline-block':'none','important');
+      display(reserva,pode?'inline-block':'none');
    }
    // O botão canônico mantém seu handler original. Ocultar cópias mesmo com ícones Unicode.
    const labelAcao=b=>String(b.textContent||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/^[^a-zA-Z]+/,'').trim().toLowerCase().replace(/\s+/g,' ');
@@ -2397,22 +2374,27 @@ try{
    const encaminhamentos=todos.filter(b=>labelAcao(b)==='encaminhar para transferencias');
    const canonico=body.contains(encaminhar)?encaminhar:encaminhamentos[0];
    for(const b of encaminhamentos){
-     if(b===canonico){b.hidden=false;b.removeAttribute('aria-hidden');b.style.removeProperty('display');}
-     else{b.hidden=true;b.setAttribute('aria-hidden','true');b.style.setProperty('display','none','important');}
+     if(b===canonico){prop(b,'hidden',false);if(b.hasAttribute('aria-hidden'))b.removeAttribute('aria-hidden');clearDisplay(b);}
+     else{prop(b,'hidden',true);if(b.getAttribute('aria-hidden')!=='true')b.setAttribute('aria-hidden','true');display(b,'none');}
    }
    const historicos=todos.filter(b=>labelAcao(b)==='ver historico do leito');
-   for(const b of historicos){if(b===historicos[0]){b.hidden=false;b.style.removeProperty('display');}else{b.hidden=true;b.style.setProperty('display','none','important');}}
+   for(const b of historicos){if(b===historicos[0]){prop(b,'hidden',false);clearDisplay(b);}else{prop(b,'hidden',true);display(b,'none');}}
    let info=d.getElementById('hsj-salvamento-orientacao');
    if(!info){info=d.createElement('p');info.id='hsj-salvamento-orientacao';info.style.cssText='font-size:13px;color:#075985;background:#eff6ff;border:1px solid #bfdbfe;border-radius:7px;padding:10px;margin:0 0 12px';form.prepend(info);}
    const ac=d.getElementById('mov-acao')?.value||'';
-   info.textContent=status==='disponivel'&&ac==='Admissão'
+   const orientacao=status==='disponivel'&&ac==='Admissão'
      ? 'Leito disponível: para cadastrar e ocupar este leito, utilize Salvar / Executar. O botão Salvar alterações do paciente serve apenas para cadastros de leitos já ocupados ou reservados.'
      : status==='reservado'?'Leito reservado: confirme os dados e use a rotina correspondente à sua reserva.':'Selecione a ação operacional e utilize Salvar / Executar para registrar a movimentação.';
+   prop(info,'textContent',orientacao);
  }
  const oldOrganizarOpen=w.abrirHistoricoPacienteLeito;
  w.abrirHistoricoPacienteLeito=function(){const ret=oldOrganizarOpen.apply(this,arguments);organizarAcoes();return ret};
  d.getElementById('mov-acao')?.addEventListener('change',organizarAcoes);
- setInterval(()=>{if(wrap.style.display==='flex')organizarAcoes()},1500);
+ const atualizadorAcoes=setInterval(()=>{if(frame.contentDocument!==d){clearInterval(atualizadorAcoes);return}if(wrap.style.display==='flex')organizarAcoes()},1500);
+ // Executar também logo na abertura ou alteração de destino.
+ new MutationObserver(()=>{if(wrap.style.display==='flex'){garantirConteudoVisivel();checarJanela();organizarAcoes()}}).observe(wrap,{attributes:true,attributeFilter:['style']});
+ d.getElementById('mov-setor')?.addEventListener('change',organizarAcoes);
+ d.getElementById('mov-leito')?.addEventListener('change',organizarAcoes);
  // Bloqueio/alta/transferência usam as funções nativas e protegidas já instaladas.
  const transfer=d.getElementById('transferencias'),tbody=d.getElementById('tabela-transf-ativas');
  if(transfer&&tbody){
@@ -2508,8 +2490,7 @@ init();let tries=0;const interval=setInterval(()=>{init();if(didInit||++tries>=8
   w.abrirHistoricoPacienteLeito=abrir;
   // O botão de fechar funciona mesmo quando a inicialização anterior falhou.
   const fechar=d.getElementById('hsj-bed-close');if(fechar)fechar.onclick=()=>wrap.style.display='none';
-  const timer=setInterval(()=>{if(wrap.style.display==='flex')ajustar()},600);
-  frame.addEventListener('load',()=>clearInterval(timer),{once:true});
+
   return true;
  }
  function iniciar(){

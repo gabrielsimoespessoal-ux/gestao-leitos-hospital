@@ -3110,10 +3110,8 @@
         function atualizarSelectMedicos() {
             var selectMed = document.getElementById('mov-medico');
             if(!selectMed) return;
-            selectMed.innerHTML = '<option value="">Selecione o médico...</option>';
-            listaMedicosSistema.forEach(function(m) {
-                selectMed.innerHTML += '<option>' + m + '</option>';
-            });
+            hsjAtualizarOpcoesSelect(selectMed, [['','Selecione o médico...']].concat(
+                listaMedicosSistema.map(m => [String(m), String(m)])), hsjGerenciadorAberto());
         }
 
         var movAcaoFiltroLeitos = document.getElementById('mov-acao');
@@ -3196,13 +3194,13 @@
 
             if(usuarioAtual.perfil === 'Administrador') {
                 if(navAdmin) navAdmin.style.display = 'block';
-                if(boxFormMov) boxFormMov.style.display = 'block';
+                if(boxFormMov && boxFormMov.style.display !== 'block') boxFormMov.style.display = 'block';
                 if(btnLimparHist) btnLimparHist.style.display = 'inline-block';
                 if(thAdmin) thAdmin.style.display = 'table-cell';
                 if(thTransFinAdmin) thTransFinAdmin.style.display = 'table-cell';
             } else if(usuarioAtual.perfil === 'Operador') {
                 if(navAdmin) navAdmin.style.display = 'none';
-                if(boxFormMov) boxFormMov.style.display = 'block';
+                if(boxFormMov && boxFormMov.style.display !== 'block') boxFormMov.style.display = 'block';
                 if(btnLimparHist) btnLimparHist.style.display = 'none';
                 if(thAdmin) thAdmin.style.display = 'none';
                 if(thTransFinAdmin) thTransFinAdmin.style.display = 'none';
@@ -3307,28 +3305,46 @@
             if(tabId === 'pacientes-internos') atualizarTabelaPacientesInternos();
         }
 
+        function hsjAtualizarOpcoesSelect(select, opcoes, preservarVazio) {
+            if(!select) return;
+            const atual = select.value;
+            const tinhaOpcoes = select.options.length > 0;
+            const igual = select.options.length === opcoes.length &&
+                opcoes.every((o,i) => select.options[i].value === o[0] && select.options[i].textContent === o[1]);
+            if(igual) return;
+            const fragmento = document.createDocumentFragment();
+            for(const [valor, texto] of opcoes) {
+                const option = document.createElement('option');
+                option.value = valor;
+                option.textContent = texto;
+                fragmento.appendChild(option);
+            }
+            select.replaceChildren(fragmento);
+            if(opcoes.some(o => o[0] === atual)) select.value = atual;
+            else if(preservarVazio && tinhaOpcoes) {
+                if(opcoes.some(o => o[0] === '')) select.value = '';
+                else select.selectedIndex = -1;
+            }
+        }
+
+        function hsjGerenciadorAberto() {
+            return document.getElementById('hsj-drawer-wrap')?.style.display === 'flex';
+        }
+
         function atualizarSelectsGerais() {
             var selectMov = document.getElementById('mov-setor');
             var selectAdmin = document.getElementById('admin-setor-alvo');
             var selectOrigem = document.getElementById('mov-origem');
 
-            if(selectMov) selectMov.innerHTML = '';
+            const setores = setoresData.map(s => [String(s.nome), String(s.nome)]);
+            hsjAtualizarOpcoesSelect(selectMov, setores, hsjGerenciadorAberto());
             if(selectAdmin) selectAdmin.innerHTML = '';
-
             setoresData.forEach(function(s) {
-                if(selectMov) selectMov.innerHTML += '<option>' + s.nome + '</option>';
                 if(selectAdmin) selectAdmin.innerHTML += '<option>' + s.nome + '</option>';
             });
-
-            if(selectOrigem) selectOrigem.innerHTML = '<option value="">Selecione origem...</option>';
-
-            unidadesOrigemDestino.forEach(function(u) {
-                if(selectOrigem) selectOrigem.innerHTML += '<option>' + u + '</option>';
-            });
-
-            setoresData.forEach(function(s) {
-                if(selectOrigem) selectOrigem.innerHTML += '<option>' + s.nome + '</option>';
-            });
+            const origens = [['','Selecione origem...']].concat(
+                unidadesOrigemDestino.map(u => [String(u), String(u)]), setores);
+            hsjAtualizarOpcoesSelect(selectOrigem, origens, hsjGerenciadorAberto());
 
             atualizarSelectLeitosMov();
             atualizarSelectLeitosAdmin();
@@ -3521,23 +3537,21 @@
             var selectLeito = document.getElementById('mov-leito');
             var acao = document.getElementById('mov-acao') ? document.getElementById('mov-acao').value : '';
             if(!selectLeito) return;
-            var valorAtual = selectLeito.value;
-            selectLeito.innerHTML = '';
+            var opcoes = [];
             if(setorObj) {
                 var acoesAlocacao = ['Admissão','Transferência Interna','Reservado','Reserva Cirúrgica Eletiva'];
                 var somenteDisponiveis = acoesAlocacao.includes(acao) || String(acao||'').includes('Reserva');
-                var leitos = setorObj.leitos.filter(function(l) {
-                    return somenteDisponiveis ? (l.status === 'disponivel' || (acao === 'Transferência Interna' && !!String(document.getElementById('mov-atendimento')?.value||'').trim() && l.status === 'reservado' && String(l.prontuario||'').trim() === String(document.getElementById('mov-atendimento')?.value||'').trim())) : true;
-                });
-                if(!leitos.length) {
-                    selectLeito.innerHTML = '<option value="">Nenhum leito disponível</option>';
-                    return;
-                }
-                leitos.forEach(function(l) {
-                    selectLeito.innerHTML += '<option value="' + l.n + '">Leito ' + l.n + (l.status === 'reservado' ? ' (reservado para este paciente)' : (somenteDisponiveis ? ' (disponível)' : ' (' + l.status + ')')) + '</option>';
-                });
-                if(leitos.some(function(l){ return String(l.n)===String(valorAtual); })) selectLeito.value=valorAtual;
+                var prontuario = String(document.getElementById('mov-atendimento')?.value||'').trim();
+                var reservaPropria = l => ['Admissão','Transferência Interna'].includes(acao) &&
+                    !!prontuario && l.status === 'reservado' && String(l.prontuario||'').trim() === prontuario;
+                var leitos = setorObj.leitos.filter(l => !somenteDisponiveis || l.status === 'disponivel' || reservaPropria(l));
+                opcoes = leitos.map(l => [String(l.n), 'Leito ' + l.n +
+                    (reservaPropria(l) ? ' (reservado para este paciente)' :
+                     (somenteDisponiveis ? ' (disponível)' : ' (' + l.status + ')'))]);
+                if(!opcoes.length) opcoes = [['','Nenhum leito disponível']];
             }
+            // Uma atualização remota não deve trocar o destino escolhido por outro leito.
+            hsjAtualizarOpcoesSelect(selectLeito, opcoes, hsjGerenciadorAberto());
         }
 
         document.addEventListener('input',function(e){if(e.target?.id==='mov-atendimento' && document.getElementById('mov-acao')?.value==='Transferência Interna')atualizarSelectLeitosMov();});

@@ -76,6 +76,7 @@ async function releaseCleaning(x,target){
  finally{writing=false;if(ctx===x){updateActions(x);updateDrawer(x);}}
 }
 function updateDrawer(x){
+ const set=(el,k,v)=>{if(el[k]!==v)el[k]=v};
  const d=x.d,body=d.getElementById("hsj-drawer-body"),wrap=d.getElementById("hsj-drawer-wrap"),form=d.getElementById("box-form-mov");
  if(!body||!wrap||!form)return;
  let area=d.getElementById("hsj-drawer-cleaning");
@@ -91,14 +92,15 @@ function updateDrawer(x){
  }
  const b=d.getElementById("hsj-drawer-wait-clean"),a=d.getElementById("hsj-drawer-start-clean"),release=d.getElementById("hsj-drawer-release-clean"),note=d.getElementById("hsj-drawer-clean-note"),target=drawerBed(x);
  const enabled=auth(x.w)&&target&&["disponivel","higienizacao"].includes(target.status);
- area.style.display=enabled?"flex":"none";if(!enabled)return;
+ set(area.style,'display',enabled?"flex":"none");if(!enabled)return;
  const c=x.current.find(c=>c.sector===target.sector&&c.bed===target.bed);
- b.style.display=target.status==="disponivel"?"inline-block":"none";b.disabled=writing||typeof x.w.executarStatusLeitoAtomico!=="function";
- a.style.display=target.status==="higienizacao"&&!(c&&x.subs.get(c.key)?.status==="started")?"inline-block":"none";a.disabled=writing||!c||!available(x,c);release.style.display=target.status==="higienizacao"?"inline-block":"none";release.disabled=writing||typeof x.w.executarStatusLeitoAtomico!=="function";release.onclick=()=>releaseCleaning(x,target);
+ set(b.style,'display',target.status==="disponivel"?"inline-block":"none");set(b,'disabled',writing||typeof x.w.executarStatusLeitoAtomico!=="function");
+ set(a.style,'display',target.status==="higienizacao"&&!(c&&x.subs.get(c.key)?.status==="started")?"inline-block":"none");set(a,'disabled',writing||!c||!available(x,c));set(release.style,'display',target.status==="higienizacao"?"inline-block":"none");set(release,'disabled',writing||typeof x.w.executarStatusLeitoAtomico!=="function");release.onclick=()=>releaseCleaning(x,target);
  b.onclick=()=>queueCleaning(x,target);a.onclick=()=>{const current=drawerBed(x);if(current?.sector===target.sector&&current?.bed===target.bed&&current.status==="higienizacao"&&c)start(x,c);};
- note.textContent=target.status==="disponivel"?"Leito "+target.bed+" · Sem cadastro de paciente.":c&&x.subs.get(c.key)?.status==="started"?"Higienização em andamento. Confirme a conclusão para liberar o leito.":c&&available(x,c)?"Leito "+target.bed+" · Confirme o início da limpeza.":"Aguardando confirmação do servidor.";
+ set(note,'textContent',target.status==="disponivel"?"Leito "+target.bed+" · Sem cadastro de paciente.":c&&x.subs.get(c.key)?.status==="started"?"Higienização em andamento. Confirme a conclusão para liberar o leito.":c&&available(x,c)?"Leito "+target.bed+" · Confirme o início da limpeza.":"Aguardando confirmação do servidor.");
 }
 
 function tick(){try{const w=frame.contentWindow,d=frame.contentDocument,grid=d?.getElementById("painel-setores-detalhado");if(!w||!d||!grid)return;if(!ctx||ctx.d!==d||ctx.grid!==grid)install(w,d,grid);const x=ctx;const ok=auth(w)&&w.firebaseModules?.onSnapshot&&w.firebaseModules?.serverTimestamp&&w.firebaseModules?.runTransaction&&Array.isArray(w.setoresData)&&!d.hidden;if(!ok){x.bar.hidden=true;const drawer=x.d.getElementById("hsj-drawer-cleaning");if(drawer)drawer.style.display="none";if(x.subs.size||x.current.length)clearSubs(x);for(const p of grid.querySelectorAll("[data-hsj-stage]")){delete p.dataset.hsjStage;p.querySelector(".hsj-clean-mark")?.remove();}return;}x.bar.hidden=false;const current=candidates(state(w),Date.now());const selected=current.length<=60?current:[];x.current=selected;const keys=new Set(selected.map(c=>c.key));for(const [k,s] of x.subs){if(!keys.has(k)){s.unsub?.();x.subs.delete(k);}}for(const c of selected)if(c.eventAt!==null&&!x.subs.has(c.key))subscribe(x,c);paint(x);updateActions(x);updateDrawer(x);if(current.length>60)x.note.textContent="Limite de ciclos excedido; consulte a gestão original."; }catch{if(ctx){ctx.bar.hidden=true;if(ctx.subs.size)clearSubs(ctx);}}}
 frame.addEventListener("load",tick);const timer=setInterval(tick,1500);window.addEventListener("pagehide",()=>{clearInterval(timer);if(ctx)clearSubs(ctx);},{once:true});tick();
 }
+

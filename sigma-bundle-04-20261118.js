@@ -912,6 +912,7 @@ let n=0;const t=setInterval(()=>{if(init()||++n>120)clearInterval(t)},250);
    details.textContent='Situação: '+bed.status+(bed.paciente?' | Paciente: '+bed.paciente:'')+(bed.prontuario?' | Prontuário: '+bed.prontuario:'');
    msg.append(heading,details);
   }
+  const setStyle=(el,k,v,p='')=>{if(el.style.getPropertyValue(k)!==v||el.style.getPropertyPriority(k)!==p)el.style.setProperty(k,v,p)};
   function repair(){
    if(wrap.style.display!=='flex')return;
    const form=d.getElementById('box-form-mov');
@@ -920,18 +921,18 @@ let n=0;const t=setInterval(()=>{if(init()||++n>120)clearInterval(t)},250);
    }
    if(form.parentElement!==body)body.appendChild(form);
    for(const e of [wrap,panel,body,form]){
-    e.hidden=false;e.removeAttribute('inert');
-    e.style.setProperty('visibility','visible','important');
-    e.style.setProperty('opacity','1','important');
+    if(e.hidden)e.hidden=false;if(e.hasAttribute('inert'))e.removeAttribute('inert');
+    setStyle(e,'visibility','visible','important');
+    setStyle(e,'opacity','1','important');
    }
-   body.style.setProperty('display','block','important');
-   form.style.setProperty('display','block','important');
-   form.style.setProperty('content-visibility','visible','important');
+   setStyle(body,'display','block','important');
+   setStyle(form,'display','block','important');
+   setStyle(form,'content-visibility','visible','important');
    const inner=form.querySelector('.form-grid');
-   if(inner){inner.hidden=false;inner.style.setProperty('display','grid','important')}
+   if(inner){if(inner.hidden)inner.hidden=false;setStyle(inner,'display','grid','important')}
    const fields=['mov-setor','mov-leito','mov-acao'].map(id=>d.getElementById(id));
    const ok=fields.every(x=>x&&x.getClientRects().length&&x.getBoundingClientRect().height>8);
-   error.style.display=ok?'none':'block';
+   setStyle(error,'display',ok?'none':'block');
    if(!ok)error.textContent='Os campos de movimentação não ficaram visíveis. Nenhum registro foi alterado. Feche o painel e atualize a página.';
   }
   function open(setor,leito){
@@ -975,7 +976,7 @@ let n=0;const t=setInterval(()=>{if(init()||++n>120)clearInterval(t)},250);
   },true);
   const observer=new MutationObserver(()=>{if(wrap.style.display==='flex')repair()});
   observer.observe(wrap,{attributes:true,attributeFilter:['style']});
-  const timer=w.setInterval(()=>{if(!d.isConnected||frame.contentDocument!==d){w.clearInterval(timer);return}if(wrap.style.display==='flex'&&Date.now()-lastOpen<120000)repair()},1200);
+
   return true;
  }
  function start(){let tries=0;const t=setInterval(()=>{if(init()||++tries>120)clearInterval(t)},200)}
