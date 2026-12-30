@@ -123,51 +123,7 @@ function install(){
 frame.addEventListener('load',()=>setTimeout(install,400));let n=0;const t=setInterval(()=>{if(install()||++n>120)clearInterval(t)},250);
 })();
 ;
-;/* FILE: patch-drawer-unificado-20261028.js */
-(()=>{
-const frame=document.getElementById('appFrame');if(!frame)return;
-function init(){
- let w,d;try{w=frame.contentWindow;d=frame.contentDocument}catch{return false}
- const wrap=d?.getElementById('hsj-drawer-wrap'),panel=d?.getElementById('hsj-drawer'),body=d?.getElementById('hsj-drawer-body');
- if(!w||!wrap||!panel||!body||typeof w.abrirHistoricoPacienteLeito!=='function')return false;
- if(w.__hsjDrawerUnificado20261028)return true;
- w.__hsjDrawerUnificado20261028=true;
- const css=d.createElement('style');css.textContent='#hsj-drawer-wrap[style*="flex"] #hsj-drawer-body{display:block!important;visibility:visible!important;opacity:1!important;min-height:400px!important;overflow:visible!important}#hsj-drawer-wrap[style*="flex"] #box-form-mov{display:block!important;visibility:visible!important;opacity:1!important;content-visibility:visible!important;min-height:300px!important;height:auto!important;position:static!important;clip-path:none!important;transform:none!important}#hsj-drawer-wrap[style*="flex"] #box-form-mov .form-grid{display:grid!important;visibility:visible!important}';d.head.appendChild(css);
- let busy=false;
- function restore(){
-  if(busy||wrap.style.display!=='flex')return;
-  busy=true;
-  try{
-   const form=d.getElementById('box-form-mov');
-   let notice=d.getElementById('hsj-drawer-erro-unificado');
-   if(!form){
-    if(!notice){notice=d.createElement('p');notice.id='hsj-drawer-erro-unificado';body.prepend(notice)}
-    notice.textContent='O formulário de gerenciamento não foi encontrado. Não realize movimentações.';
-   }else{
-    if(form.parentNode!==body)body.appendChild(form);
-    for(const el of [body,form]){el.hidden=false;el.removeAttribute('inert');el.style.setProperty('display','block','important');el.style.setProperty('visibility','visible','important');el.style.setProperty('opacity','1','important')}
-    const grid=form.querySelector('.form-grid');if(grid){grid.hidden=false;grid.style.setProperty('display','grid','important')}
-    for(const g of form.querySelectorAll('.form-group')){g.hidden=false;g.style.setProperty('display','block','important')}
-    const key=['mov-setor','mov-leito','mov-acao'].map(id=>d.getElementById(id));
-    const valid=key.every(el=>el?.getBoundingClientRect().height>5);
-    if(!valid){
-     if(!notice){notice=d.createElement('p');notice.id='hsj-drawer-erro-unificado';body.prepend(notice)}
-     notice.textContent='Os campos do leito continuam indisponíveis. Não execute movimentações. Feche e atualize a página.';
-    }else notice?.remove();
-   }
-   if(notice)notice.style.cssText='display:block!important;visibility:visible!important;opacity:1!important;background:#fff7ed;color:#92400e;padding:16px;margin:12px;border:2px solid #f59e0b;position:relative;z-index:99';
-  }finally{busy=false}
- }
- const open=w.abrirHistoricoPacienteLeito;
- w.abrirHistoricoPacienteLeito=function(...args){const result=open.apply(this,args);w.setTimeout(restore,0);w.setTimeout(restore,120);return result};
- const watch=new MutationObserver(()=>{if(wrap.style.display==='flex')w.setTimeout(restore,0)});
- watch.observe(wrap,{attributes:true,attributeFilter:['style']});
- restore();return true;
-}
-frame.addEventListener('load',()=>setTimeout(init,350));
-let count=0;const timer=setInterval(()=>{if(init()||++count>100)clearInterval(timer)},250);
-})();
-;
+;/* FILE: patch-drawer-unificado-20261028.js — recuperação incorporada ao gerenciador estável abaixo para evitar observadores concorrentes. */
 ;/* FILE: patch-plantao-historico-20261103.js */
 (()=>{
 const frame=document.getElementById('appFrame');if(!frame)return;
@@ -888,7 +844,8 @@ let n=0;const t=setInterval(()=>{if(init()||++n>120)clearInterval(t)},250);
   if(!w||!wrap||!body||!panel||!grid||typeof w.abrirHistoricoPacienteLeito!=='function')return false;
   if(w.__sigmaDrawerStable20261104)return true;
   w.__sigmaDrawerStable20261104=true;
-  const style=d.createElement('style');style.id='sigma-drawer-stable-css';style.textContent="\n#hsj-drawer-wrap.sigma-drawer-fixed{z-index:100010!important}\n#hsj-drawer-wrap.sigma-drawer-fixed{align-items:stretch!important;padding:0!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #hsj-drawer{width:min(860px,96vw)!important;max-width:96vw!important;min-width:0!important;height:100dvh!important;max-height:100dvh!important;display:flex!important;flex-direction:column!important;overflow:hidden!important;box-shadow:-12px 0 40px #0f172a35!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #hsj-drawer-head{position:sticky!important;top:0!important;flex:0 0 auto!important;padding:15px 22px!important;min-height:60px!important;border-bottom:1px solid #dbe6f0!important;z-index:12!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #hsj-drawer-body{flex:1 1 auto!important;min-height:0!important;overflow-x:hidden!important;overflow-y:auto!important;padding:18px 22px 28px!important;scrollbar-gutter:stable!important;overscroll-behavior:contain!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov{width:100%!important;box-sizing:border-box!important;margin:0!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov .form-grid{gap:12px 16px!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov .form-group input,#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov .form-group select,#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov .form-group textarea{width:100%!important;min-width:0!important;box-sizing:border-box!important}\n@media(max-width:750px){#hsj-drawer-wrap.sigma-drawer-fixed #hsj-drawer{width:100vw!important;max-width:100vw!important}#hsj-drawer-wrap.sigma-drawer-fixed #hsj-drawer-body{padding:14px!important}#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov .form-grid{grid-template-columns:1fr!important}}\n#hsj-drawer-wrap.sigma-drawer-fixed #hsj-drawer{display:block!important;width:min(700px,100vw)!important;min-width:min(360px,100vw)!important;height:100%!important;overflow-y:auto!important;background:#fff!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #hsj-drawer-body{display:block!important;visibility:visible!important;opacity:1!important;min-height:180px!important;height:auto!important;overflow:visible!important;padding:18px!important;background:white!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov{display:block!important;visibility:visible!important;opacity:1!important;position:relative!important;left:auto!important;top:auto!important;transform:none!important;clip:auto!important;clip-path:none!important;height:auto!important;max-height:none!important;overflow:visible!important;content-visibility:visible!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov .form-grid{display:grid!important;visibility:visible!important;opacity:1!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov .form-group{display:block!important;visibility:visible!important;opacity:1!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov input,#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov select,#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov textarea{visibility:visible!important;opacity:1!important;max-width:100%!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #hsj-bed-title{font-size:17px!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-drawer-context{background:#eff6ff;color:#0f4677;border:1px solid #bfd9f0;padding:12px;margin-bottom:12px;border-radius:9px;font-size:13px;line-height:1.5}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-drawer-fail{display:none;background:#fff7ed;color:#92400e;border:1px solid #f59e0b;padding:12px;border-radius:9px;margin-bottom:12px;font-weight:600}\n@media(max-width:650px){#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov .form-grid{grid-template-columns:1fr!important}}\n";d.head.appendChild(style);
+  // Um único layout: o cabeçalho não rola; somente o corpo do gerenciador rola.
+   const style=d.createElement('style');style.id='sigma-drawer-stable-css';style.textContent="#hsj-drawer-wrap.sigma-drawer-fixed{z-index:100010!important;align-items:stretch!important;padding:0!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #hsj-drawer{width:min(700px,100vw)!important;max-width:100vw!important;min-width:0!important;height:100dvh!important;max-height:100dvh!important;display:flex!important;flex-direction:column!important;overflow:hidden!important;box-shadow:-12px 0 40px #0f172a35!important;background:#fff!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #hsj-drawer-head{position:relative!important;top:auto!important;flex:0 0 auto!important;padding:15px 22px!important;min-height:60px!important;z-index:12!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #hsj-drawer-body{flex:1 1 auto!important;min-height:0!important;height:auto!important;overflow-x:hidden!important;overflow-y:auto!important;padding:18px 22px 28px!important;scrollbar-gutter:stable!important;overscroll-behavior:contain!important;overflow-anchor:none!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov{width:100%!important;min-width:0!important;box-sizing:border-box!important;margin:0!important;position:relative!important;height:auto!important;overflow:visible!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-mov-grade{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-areas:\"previsao acao\" \"convenio prontuario\" \"nome nascimento\" \"sexo precaucao\" \"perfil origem\" \"setor leito\";gap:12px 16px!important;align-items:start;grid-auto-rows:minmax(68px,auto)}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-mov-grade > .form-group{min-width:0}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-mov-grade > .form-group > label{min-height:2.3em;line-height:1.15;display:block}\n#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov .form-group input,#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov .form-group select,#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov .form-group textarea{width:100%!important;min-width:0!important;box-sizing:border-box!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov .form-grid{gap:12px 16px!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov.sigma-mov-block #sigma-mov-grade{grid-template-areas:\"acao acao\" \"setor leito\"}\n#hsj-drawer-wrap.sigma-drawer-fixed #hsj-bed-title{font-size:17px!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-drawer-context{background:#eff6ff;color:#0f4677;border:1px solid #bfd9f0;padding:12px;margin-bottom:12px;border-radius:9px;font-size:13px;line-height:1.5}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-drawer-fail{display:none;background:#fff7ed;color:#92400e;border:1px solid #f59e0b;padding:12px;border-radius:9px;margin-bottom:12px;font-weight:600}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-mov-grade > .form-group:has(> #mov-previsao-alta-paciente){grid-area:previsao}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-mov-grade > .form-group:has(> #mov-acao){grid-area:acao}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-mov-grade > .form-group:has(> #mov-convenio){grid-area:convenio}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-mov-grade > .form-group:has(> #mov-atendimento){grid-area:prontuario}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-mov-grade > .form-group:has(> #mov-paciente){grid-area:nome}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-mov-grade > .form-group:has(> #mov-nascimento){grid-area:nascimento}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-mov-grade > .form-group:has(> #mov-sexo){grid-area:sexo}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-mov-grade > .form-group:has(> #mov-precaucao){grid-area:precaucao}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-mov-grade > .form-group:has(> #mov-perfil-vaga){grid-area:perfil}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-mov-grade > .form-group:has(> #mov-origem){grid-area:origem}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-mov-grade > .form-group:has(> #mov-setor){grid-area:setor}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-mov-grade > .form-group:has(> #mov-leito){grid-area:leito}\n#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov.sigma-mov-block #sigma-mov-grade>.form-group:not(:has(> #mov-acao,> #mov-setor,> #mov-leito)){display:none!important}\n@media(max-width:650px){#hsj-drawer-wrap.sigma-drawer-fixed #hsj-drawer-head{padding:12px 14px!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #hsj-drawer-body{padding:14px!important}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-mov-grade{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:\"previsao\" \"acao\" \"convenio\" \"prontuario\" \"nome\" \"nascimento\" \"sexo\" \"precaucao\" \"perfil\" \"origem\" \"setor\" \"leito\";grid-auto-rows:minmax(58px,auto)}\n#hsj-drawer-wrap.sigma-drawer-fixed #sigma-mov-grade>.form-group>label{min-height:1.3em}\n#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov.sigma-mov-block #sigma-mov-grade{grid-template-areas:\"acao\" \"setor\" \"leito\"}\n#hsj-drawer-wrap.sigma-drawer-fixed #box-form-mov .form-grid:not(#sigma-mov-grade){grid-template-columns:minmax(0,1fr)!important}}";d.head.appendChild(style);
   wrap.classList.add('sigma-drawer-fixed');
   const msg=d.createElement('div');msg.id='sigma-drawer-context';body.prepend(msg);
   const error=d.createElement('div');error.id='sigma-drawer-fail';body.prepend(error);
@@ -958,7 +915,8 @@ let n=0;const t=setInterval(()=>{if(init()||++n>120)clearInterval(t)},250);
     if(base[key]!=null)val(id,base[key]);
    }
    repair();
-   w.setTimeout(repair,80);w.setTimeout(repair,350);
+   d.dispatchEvent(new w.Event('sigma:drawer-open'));
+   body.scrollTop=0; // apenas na abertura explícita de um leito
   }
   // Intercepta somente o clique em um leito do painel central.
   // Não interfere em histórico, botões de salvar nem em transações de indicadores.

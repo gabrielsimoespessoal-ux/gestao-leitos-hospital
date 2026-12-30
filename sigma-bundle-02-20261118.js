@@ -287,12 +287,12 @@ function boot(){
  const block=d.createElement('div');block.id='hsj-fast-block';block.style.display='none';
  const message=d.createElement('p');message.textContent='Bloqueio administrativo: não exige prontuário nem informações de paciente. Só é permitido bloquear um leito sem ocupação ou reserva.';message.style.cssText='margin:0 0 10px;color:#5b21b6';
  const button=d.createElement('button');button.type='button';button.textContent='🔒 Confirmar bloqueio do leito';
- block.append(message,button);action.closest('.form-group')?.after(block);
+ block.append(message,button);(form.querySelector('#sigma-mov-grade')||form.querySelector('.form-grid'))?.after(block);
  const nativeButton=[...form.querySelectorAll('button')].find(b=>(b.getAttribute('onclick')||'').includes('executarMovimentacao'));
  const patientInputs=['mov-convenio','mov-atendimento','mov-paciente','mov-nascimento','mov-sexo','mov-precaucao','mov-perfil-vaga','mov-origem','mov-previsao-alta-paciente'];
  const saved=new Map();
  function toggle(){
-  const isBlock=action.value==='Bloqueio';block.style.display=isBlock?'block':'none';
+  const isBlock=action.value==='Bloqueio';form.classList.toggle('sigma-mov-block',isBlock);block.style.display=isBlock?'block':'none';
   patientInputs.forEach(id=>{const el=d.getElementById(id),group=el?.closest('.form-group');if(!el||!group)return;
    if(isBlock){if(!saved.has(id))saved.set(id,{display:group.style.display,required:el.required});group.style.display='none';el.required=false}
    else if(saved.has(id)){const s=saved.get(id);group.style.display=s.display;el.required=s.required;saved.delete(id)}
@@ -300,6 +300,7 @@ function boot(){
   if(nativeButton)nativeButton.style.display=isBlock?'none':'';
  }
  action.addEventListener('change',toggle);
+ d.addEventListener('sigma:drawer-open',toggle);
  button.addEventListener('click',async()=>{
   const setor=d.getElementById('mov-setor')?.value,leito=d.getElementById('mov-leito')?.value;
   if(!setor||!leito){w.alert('Escolha o setor e o leito.');return}

@@ -272,8 +272,7 @@
         // --- formulário mais simples e objetivo ---
         const grid=d.querySelector('#box-form-mov .form-grid');
         if(grid){
-          const ids=['mov-acao','mov-convenio','mov-atendimento','mov-paciente','mov-nascimento','mov-sexo','mov-precaucao','mov-perfil-vaga','mov-origem','mov-setor','mov-leito'];
-          ids.forEach(id=>{const el=d.getElementById(id);const g=el?.closest('.form-group');if(g)grid.appendChild(g);});
+          // A ordem dos campos é definida no formulário nativo; não mover inputs na inicialização.
           const h=d.querySelector('#box-form-mov h3'); if(h)h.textContent='Cadastro e Movimentação do Paciente';
           const btn=d.querySelector('#box-form-mov .btn-success'); if(btn)btn.textContent='Salvar / Executar';
           const ac=d.getElementById('mov-acao');
@@ -1938,13 +1937,7 @@
             if(blocoAcao)blocoAcao.before(wrap);else body?.appendChild(wrap);
           }
 
-          const formMov=d.querySelector('#box-form-mov .form-grid');
-          if(formMov&&!d.getElementById('mov-previsao-alta-paciente-v14')){
-            const g=d.createElement('div');
-            g.className='form-group';
-            g.innerHTML='<label>Previsão de Alta <span style="font-weight:400;color:#64748b">(opcional)</span></label><input type="datetime-local" id="mov-previsao-alta-paciente-v14">';
-            formMov.appendChild(g);
-          }
+          // O campo de previsão de alta já existe no formulário nativo.
         }
 
         const abrirEdicaoAntesV14=w.abrirEdicaoPaciente;
@@ -1978,7 +1971,7 @@
           garantirCampoPrevisaoAltaV14();
           const pr=d.getElementById('mov-atendimento')?.value.trim();
           const acaoAntesPrevAltaV14=d.getElementById('mov-acao')?.value||'';
-          const previsao=d.getElementById('mov-previsao-alta-paciente-v14')?.value||'';
+          const previsao=d.getElementById('mov-previsao-alta-paciente')?.value||'';
           const r=execAntesPrevAltaPacienteV14.apply(w,arguments);
           if(r&&typeof r.then==='function')await r;
           // Saídas e reservas atômicas já foram gravadas no servidor.
@@ -2192,7 +2185,7 @@ try{
    setStyle(formulario,'opacity','1','important');
    setStyle(body,'display','block','important');
    setStyle(body,'visibility','visible','important');
-   setStyle(body,'min-height','250px');
+   // A altura e a rolagem pertencem ao layout CSS do gerenciador.
  }
  restaurarFormulario();
  // Reparação defensiva: outros módulos podem mover ou ocultar o formulário depois da abertura.
@@ -2210,17 +2203,8 @@ try{
      setStyle(el,'opacity','1','important');
    });
    setStyle(body,'display','block','important');
-   setStyle(body,'height','auto','important');
-   setStyle(body,'overflow','visible','important');
    setStyle(formulario,'display','block','important');
-   setStyle(formulario,'position','relative','important');
-   setStyle(formulario,'height','auto','important');
-   setStyle(formulario,'max-height','none','important');
-   setStyle(formulario,'overflow','visible','important');
-   formulario.querySelectorAll('.form-grid,.form-group,h3,button').forEach(el=>{
-     setStyle(el,'visibility','visible','important');
-     setStyle(el,'opacity','1','important');
-   });
+   // Não forçar dimensões/posição nem tornar grupos condicionais visíveis.
    const grid=formulario.querySelector('.form-grid');
    if(grid)setStyle(grid,'display','grid','important');
    // Corrige a ocultação causada por regras em elementos ancestrais do formulário.
@@ -2253,7 +2237,7 @@ try{
  // Recuperação do formulário quando regras legadas deixam os campos invisíveis.
  const cssFix=d.createElement('style');
  cssFix.id='hsj-drawer-visibility-20261026';
- cssFix.textContent='#hsj-drawer-wrap[style*="flex"] #hsj-drawer-body,#hsj-drawer-wrap[style*="flex"] #box-form-mov{display:block!important;visibility:visible!important;opacity:1!important;content-visibility:visible!important;min-height:180px!important;height:auto!important;max-height:none!important;overflow:visible!important}#hsj-drawer-wrap[style*="flex"] #box-form-mov>.form-grid{display:grid!important;visibility:visible!important;opacity:1!important}#hsj-drawer-wrap[style*="flex"] #box-form-mov>h3{display:block!important;visibility:visible!important}#hsj-drawer-wrap[style*="flex"] #box-form-mov .form-grid>.form-group{display:block!important;visibility:visible!important;opacity:1!important}#hsj-drawer-wrap[style*="flex"] #box-form-mov .form-group label,#hsj-drawer-wrap[style*="flex"] #box-form-mov .form-group input:not([type="hidden"]),#hsj-drawer-wrap[style*="flex"] #box-form-mov .form-group select{visibility:visible!important;opacity:1!important}';
+ cssFix.textContent='#hsj-drawer-wrap[style*="flex"] #hsj-drawer-body,#hsj-drawer-wrap[style*="flex"] #box-form-mov{display:block!important;visibility:visible!important;opacity:1!important;content-visibility:visible!important;}#hsj-drawer-wrap[style*="flex"] #box-form-mov>.form-grid{display:grid!important;visibility:visible!important;opacity:1!important}#hsj-drawer-wrap[style*="flex"] #box-form-mov>h3{display:block!important;visibility:visible!important}#hsj-drawer-wrap[style*="flex"] #box-form-mov .form-grid>.form-group{min-width:0}#hsj-drawer-wrap[style*="flex"] #box-form-mov .form-group label,#hsj-drawer-wrap[style*="flex"] #box-form-mov .form-group input:not([type="hidden"]),#hsj-drawer-wrap[style*="flex"] #box-form-mov .form-group select{visibility:visible!important;opacity:1!important}';
  d.head.appendChild(cssFix);
  function checarJanela(){
    if(wrap.style.display!=='flex')return;
@@ -2357,8 +2341,7 @@ try{
    if(salvar){
       const autorizado=['ocupado','reservado'].includes(status)&&!!String(leito?.prontuario||'').trim()&&['Administrador','Operador'].includes(w.usuarioAtual?.perfil);
       const busy=salvar.textContent==='Salvando no banco...';
-      const executar=form.querySelector('button[onclick*="executarMovimentacaoLeito"]');
-      if(executar?.parentElement&&salvar.parentElement!==executar.parentElement)executar.parentElement.appendChild(salvar);
+      // O módulo de cadastro monta o botão na área de ações uma única vez.
       prop(salvar,'hidden',false);
       display(salvar,'inline-block');
       prop(salvar,'disabled',!autorizado||busy);
@@ -2451,7 +2434,7 @@ init();let tries=0;const interval=setInterval(()=>{init();if(didInit||++tries>=8
      e.style.setProperty('display','block','important');
      e.style.setProperty('visibility','visible','important');
      e.style.setProperty('opacity','1','important');
-     e.style.setProperty('height','auto','important');
+     // Manter as dimensões definidas pelo CSS.
    }
    const grade=form.querySelector('.form-grid');
    if(grade)grade.style.setProperty('display','grid','important');
@@ -2486,6 +2469,7 @@ init();let tries=0;const interval=setInterval(()=>{init();if(didInit||++tries>=8
    btn.onclick=()=>{wrap.style.display='none';abrirAnterior.call(w,setor,leito)};
    wrap.style.display='flex';
    ajustar();
+   d.dispatchEvent(new w.Event('sigma:drawer-open'));
   };
   w.abrirHistoricoPacienteLeito=abrir;
   // O botão de fechar funciona mesmo quando a inicialização anterior falhou.
@@ -2715,7 +2699,7 @@ btn.onclick=async()=>{
     sexo:val('mov-sexo'),perfil:val('mov-perfil-vaga'),convenio:val('mov-convenio'),
     precaucao:val('mov-precaucao'),origem:val('mov-origem'),
     observacoesCadastro: d.getElementById('mov-observacoes') ? val('mov-observacoes') : undefined,
-    previsaoAlta:val('mov-previsao-alta-paciente-v14')||val('mov-previsao-alta-paciente'),
+    previsaoAlta:val('mov-previsao-alta-paciente'),
     expectedSetor:sector,expectedLeito:number,expectedNome:l.paciente,
     usuario:w.usuarioAtual?.nome||'usuario'});
   if(!response?.ok)throw Error('Gravação não confirmada.');

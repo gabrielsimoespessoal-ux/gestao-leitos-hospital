@@ -1707,73 +1707,7 @@
 
             <div class="notes-box" id="box-form-mov">
                 <h3 style="font-size:1rem; color:var(--secondary); margin-bottom:1rem;">Registro Oficial de Movimentação e Cirurgia</h3>
-                <div class="form-grid">
-                    <div class="form-group">
-                        <label>Setor (Destino) *</label>
-                        <select id="mov-setor" onchange="atualizarSelectLeitosMov(); ajustarPerfilPorSetor(this.value);"></select>
-                    </div>
-                    <div class="form-group">
-                        <label>Leito Específico *</label>
-                        <select id="mov-leito"></select>
-                    </div>
-                    <div class="form-group">
-                        <label>Nº do Prontuário (Único) *</label>
-                        <input type="text" id="mov-atendimento" placeholder="Digite o nº e autocompleta" oninput="buscarPacientePorProntuario(this.value)">
-                    </div>
-                    <div class="form-group">
-                        <label>Nome Completo do Paciente *</label>
-                        <input type="text" id="mov-paciente" placeholder="Obrigatório para Admissão">
-                    </div>
-                    <div class="form-group">
-                        <label>Data de Nascimento *</label>
-                        <input type="date" id="mov-nascimento">
-                    </div>
-                    <div class="form-group">
-                        <label>Perfil / Categoria de Vaga *</label>
-                        <select id="mov-perfil-vaga">
-                            <option value="">Selecione o perfil...</option>
-                            <option>Enfermaria Clínica</option>
-                            <option>Enfermaria Cirúrgica</option>
-                            <option>Enfermaria Clínica Pediátrica</option>
-                            <option>Enfermaria Cirúrgica Pediátrica</option>
-                            <option>UTI Clínica</option>
-                            <option>UTI Cirúrgica</option>
-                            <option>Enfermaria Mental</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label>Sexo *</label>
-                        <select id="mov-sexo">
-                            <option value="">Selecione...</option>
-                            <option>Feminino</option>
-                            <option>Masculino</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label>Caráter / Convênio *</label>
-                        <select id="mov-convenio">
-                            <option>SUS</option>
-                            <option>Particular</option>
-                            <option>Convênio</option>
-                            <option>Filantrópico</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label>Setor de Origem *</label>
-                        <select id="mov-origem"></select>
-                    </div>
-                    <div class="form-group">
-                        <label>Precauções / Isolamento</label>
-                        <select id="mov-precaucao">
-                            <option value="Nenhuma">Nenhuma (Padrão)</option>
-                            <option value="Isolamento Contato">Isolamento Contato</option>
-                            <option value="Isolamento Reverso">Isolamento Reverso (Ambiente Protetor)</option>
-                            <option value="Isolamento Gotículas">Isolamento Gotículas</option>
-                            <option value="Isolamento Aerossóis">Isolamento Aerossóis</option>
-                            <option value="Isolamento Contato+Gotículas">Isolamento Contato+Gotículas</option>
-                            <option value="Isolamento Contato+Aerossóis">Isolamento Contato+Aerossóis</option>
-                        </select>
-                    </div>
+                <div class="form-grid" id="sigma-mov-grade">
                     <div class="form-group">
                         <label>Previsão de Alta <span style="font-weight:400;color:#64748b">(opcional)</span></label>
                         <input type="datetime-local" id="mov-previsao-alta-paciente">
@@ -1793,6 +1727,72 @@
                             <option value="Bloqueio">Bloquear Leito / Manutenção</option>
                             <option value="Disponível">Liberar Leito (Disponível)</option>
                         </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Caráter / Convênio *</label>
+                        <select id="mov-convenio">
+                            <option>SUS</option>
+                            <option>Particular</option>
+                            <option>Convênio</option>
+                            <option>Filantrópico</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Nº do Prontuário (Único) *</label>
+                        <input type="text" id="mov-atendimento" placeholder="Digite o nº e autocompleta" oninput="buscarPacientePorProntuario(this.value)">
+                    </div>
+                    <div class="form-group">
+                        <label>Nome Completo do Paciente *</label>
+                        <input type="text" id="mov-paciente" placeholder="Obrigatório para Admissão">
+                    </div>
+                    <div class="form-group">
+                        <label>Data de Nascimento *</label>
+                        <input type="date" id="mov-nascimento">
+                    </div>
+                    <div class="form-group">
+                        <label>Sexo *</label>
+                        <select id="mov-sexo">
+                            <option value="">Selecione...</option>
+                            <option>Feminino</option>
+                            <option>Masculino</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Precauções / Isolamento</label>
+                        <select id="mov-precaucao">
+                            <option value="Nenhuma">Nenhuma (Padrão)</option>
+                            <option value="Isolamento Contato">Isolamento Contato</option>
+                            <option value="Isolamento Reverso">Isolamento Reverso (Ambiente Protetor)</option>
+                            <option value="Isolamento Gotículas">Isolamento Gotículas</option>
+                            <option value="Isolamento Aerossóis">Isolamento Aerossóis</option>
+                            <option value="Isolamento Contato+Gotículas">Isolamento Contato+Gotículas</option>
+                            <option value="Isolamento Contato+Aerossóis">Isolamento Contato+Aerossóis</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Perfil / Categoria de Vaga *</label>
+                        <select id="mov-perfil-vaga">
+                            <option value="">Selecione o perfil...</option>
+                            <option>Enfermaria Clínica</option>
+                            <option>Enfermaria Cirúrgica</option>
+                            <option>Enfermaria Clínica Pediátrica</option>
+                            <option>Enfermaria Cirúrgica Pediátrica</option>
+                            <option>UTI Clínica</option>
+                            <option>UTI Cirúrgica</option>
+                            <option>Enfermaria Mental</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Setor de Origem *</label>
+                        <select id="mov-origem"></select>
+                    </div>
+                    <div class="form-group">
+                        <label>Setor (Destino) *</label>
+                        <select id="mov-setor" onchange="atualizarSelectLeitosMov(); ajustarPerfilPorSetor(this.value);"></select>
+                    </div>
+                    <div class="form-group">
+                        <label>Leito Específico *</label>
+                        <select id="mov-leito"></select>
                     </div>
                 </div>
 
